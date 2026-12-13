@@ -246,7 +246,7 @@
       ${canTry ? `<p>Enter the passcode that came with your leader link. This phone or computer remembers it, so you only do this once here.</p>
       ${e.code === 'passcode_wrong' ? `<div class="form-error">${esc(e.message)}</div>` : ''}
       <form data-form="passcode" autocomplete="off">
-        <label>Passcode <input name="passcode" type="password" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20" required></label>
+        <label class="field">Passcode<span class="hint">Six digits.</span><input name="passcode" type="password" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20" required></label>
         <div class="form-error" hidden></div>
         <div class="row"><button type="submit" class="primary" data-busy="Checking…">Open leader pages</button></div>
       </form>
