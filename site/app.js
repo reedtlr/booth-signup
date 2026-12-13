@@ -34,6 +34,19 @@
   const firstName = (s) => String(s || '').trim().split(/\s+/)[0] || '';
   const minutes = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   const hoursText = (m) => { const h = Math.round(m / 6) / 10; return h + (h === 1 ? ' hour' : ' hours'); };
+  // 810 minutes as "1:30 PM" and as "13:30", the two ways the site writes a time.
+  const clockText = (m) => { const h = Math.floor(m / 60); return (h % 12 || 12) + ':' + String(m % 60).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
+  const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  // Booth times come from a list on the quarter hour, 6 AM to 10 PM. The
+  // browser's own time box fills in the current minute (9:55), which no booth uses.
+  function timeOptions(cur) {
+    const list = [];
+    for (let m = 6 * 60; m <= 22 * 60; m += 15) list.push(m);
+    const c = cur ? minutes(cur) : NaN;
+    if (c >= 0 && !list.includes(c)) list.push(c); // keeps an odd time saved earlier
+    list.sort((a, b) => a - b);
+    return '<option value="">Pick a time</option>' + list.map((m) => `<option value="${hhmm(m)}"${m === c ? ' selected' : ''}>${clockText(m)}</option>`).join('');
+  }
   function addDays(date, n) { const [y, m, d] = date.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); }
   const mapUrl = (address) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address);
   const mapLink = (address) => `<a class="no-print" href="${esc(mapUrl(address))}" target="_blank" rel="noopener noreferrer">Map</a>`;
@@ -616,8 +629,11 @@
     const v = bo || { place_name: '', address: '', date: '', start: '', end: '', shift_minutes: String(s.shift_minutes), source: 'troop', status: 'requested', notes: '' };
     const partners = new Set(bo ? bo.troops.slice(1).map((t) => t.troop_id) : []);
     const others = m.troops.filter((t) => t.troop_id !== S.troop.troop_id);
-    const lengths = [60, 90, 120, 150, 180, 240];
-    if (!lengths.includes(+v.shift_minutes)) lengths.push(+v.shift_minutes);
+    const lengths = [60, 90, 120, 150, 180, 240, 300, 360, 480];
+    // "Whole booth" is saved as one shift as long as the booth, so editing shows it that way again.
+    const span = minutes(v.end) - minutes(v.start), curLen = +v.shift_minutes;
+    const shiftPick = bo && span > 0 && curLen >= span ? 'whole' : String(curLen);
+    if (shiftPick !== 'whole' && curLen > 0 && !lengths.includes(curLen)) lengths.push(curLen);
     lengths.sort((a, c) => a - c);
     const opt = (val, label, cur) => `<option value="${esc(val)}"${String(cur) === String(val) ? ' selected' : ''}>${esc(label)}</option>`;
     const statuses = [['requested', 'Requested (families can’t see it yet)'], ['confirmed', 'Confirmed (families can sign up)']];
@@ -631,11 +647,11 @@
           <input type="text" name="address" required maxlength="200" value="${esc(v.address)}"></label>
         <div class="grid">
           <label class="field">Date<input type="date" name="date" required value="${esc(v.date)}"></label>
-          <label class="field">Starts<input type="time" name="start" required step="900" value="${esc(v.start)}"></label>
-          <label class="field">Ends<input type="time" name="end" required step="900" value="${esc(v.end)}"></label>
+          <label class="field">Starts<select name="start" required>${timeOptions(v.start)}</select></label>
+          <label class="field">Ends<select name="end" required>${timeOptions(v.end)}</select></label>
         </div>
-        <label class="field">Shift length<span class="hint">The booth is split into shifts this long. Shorter shifts are easier for younger scouts.</span>
-          <select name="shift_minutes">${lengths.map((n) => opt(n, n === 60 ? '1 hour' : n / 60 + ' hours', v.shift_minutes)).join('')}</select></label>
+        <label class="field">Shift length<span class="hint">The booth is split into shifts this long, or kept as one shift. Shorter shifts are easier for younger scouts.</span>
+          <select name="shift_minutes">${lengths.map((n) => opt(n, hoursText(n), shiftPick)).join('')}${opt('whole', 'Whole booth, one shift', shiftPick)}</select></label>
         <div class="grid">
           <label class="field">Where it came from<select name="source">${Object.keys(SOURCES).map((k) => opt(k, SOURCES[k], v.source)).join('')}</select></label>
           <label class="field">Status<select name="status">${statuses.map(([k, l]) => opt(k, l, v.status)).join('')}</select></label>
@@ -942,9 +958,16 @@
       await route();
     },
     booth: async (form) => {
+      let shiftMinutes = field(form, 'shift_minutes');
+      if (shiftMinutes === 'whole') {
+        // One shift for the whole booth: send a shift as long as the booth.
+        const span = minutes(field(form, 'end')) - minutes(field(form, 'start'));
+        if (span > 600) throw new Error('One shift can be up to 10 hours. For a longer booth, pick a shift length.');
+        shiftMinutes = span > 0 ? String(span) : '';
+      }
       const data = {
         booth_id: form.dataset.id, place_name: field(form, 'place_name'), address: field(form, 'address'), date: field(form, 'date'),
-        start: field(form, 'start'), end: field(form, 'end'), shift_minutes: field(form, 'shift_minutes'), source: field(form, 'source'),
+        start: field(form, 'start'), end: field(form, 'end'), shift_minutes: shiftMinutes, source: field(form, 'source'),
         status: field(form, 'status'), notes: field(form, 'notes'), partner_troop_ids: checkedValues(form, 'partner')
       };
       if (form.elements.scouts_max) Object.assign(data, { scouts_max: field(form, 'scouts_max'), adults_min: field(form, 'adults_min'), adults_max: field(form, 'adults_max') });

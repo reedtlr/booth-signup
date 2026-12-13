@@ -39,7 +39,8 @@ links alone, set `leader_passcodes` to `no`. The leader pages:
   Covered, Full.
 * **Booths:** add a booth in about a minute (place, full address, date, hours,
   shift length, where it came from, Requested or Confirmed). It splits into
-  shifts on its own. Families only see Confirmed booths.
+  shifts on its own (1 to 8 hours), or stays one shift for the whole booth.
+  Times are picked on the quarter hour. Families only see Confirmed booths.
 * **Booth roster:** printable. Who is coming, adult phone numbers (leaders
   only), Came and No show buttons, Add people, Change spots, the list for the
   Smart Booth Divider, and the Golden Ticket checklist. If two scouts in a troop
