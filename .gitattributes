@@ -1,0 +1,5 @@
+# Keep every text file with LF line endings, on Windows too, so the
+# deploy check on backend/dist/Code.gs compares like with like.
+* text=auto eol=lf
+*.png binary
+*.ico binary

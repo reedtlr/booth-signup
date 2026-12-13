@@ -1,0 +1,34 @@
+# Runs the tests, then publishes the site/ folder to GitHub Pages (the gh-pages branch).
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check the Apps Script bundle is current
+        run: |
+          node tools/build-gas.js
+          git diff --exit-code backend/dist/Code.gs || (echo "Run: node tools/build-gas.js and commit backend/dist/Code.gs" && exit 1)
+
+      - name: Run tests
+        run: node --test
+
+      - name: Publish site/ to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./site
