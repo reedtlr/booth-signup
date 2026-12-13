@@ -19,9 +19,13 @@
   const SOURCES = { troop: 'Troop secured', lottery: 'Council lottery', fcfs: 'First come first serve', other: 'Other' };
   const PREFS = { email: 'Email', text: 'Text', both: 'Email and text' };
   const app = document.getElementById('app');
+  // The deploy adds the version to app.js's address (app.js?v=1a2b3c4d). The
+  // demo's files get the same version, so phones never mix old and new code.
+  const VER = (((document.currentScript && document.currentScript.src) || '').split('?v=')[1] || '').replace(/[^0-9a-f]/g, '');
+  const DEMO_ON = 'booth-signup.demo-on';
 
   const S = {
-    links: [], cur: null, troop: null, board: null, meta: null, families: null,
+    links: [], cur: null, troop: null, board: null, meta: null, families: null, demo: false,
     open: {}, onlyOpen: false, showPast: false, newLink: null, lastRoute: '', redraw: null
   };
 
@@ -85,6 +89,7 @@
     } catch (e) { return []; }
   }
   function saveLinks() {
+    if (S.demo) { window.BoothDemo.saveLinks(S.links); return; }
     try { localStorage.setItem(STORE, JSON.stringify(S.links)); } catch (e) { /* private browsing: links last for this visit only */ }
   }
   // The link in use is always first in the list.
@@ -103,6 +108,7 @@
     const k = p.get('k') || '', a = p.get('a') || '';
     history.replaceState(null, '', location.pathname + location.search + '#/');
     if (!/^[A-Za-z0-9]{20,128}$/.test(k)) return;
+    if (S.demo || demoWasOn()) endDemo(); // a link from an email or text always opens the real sign-up
     const api = /^[A-Za-z0-9_-]{20,120}$/.test(a) ? a : '';
     const found = S.links.find((l) => l.k === k);
     if (found) { if (api) found.a = api; useLink(found); } else useLink({ k, a: api, label: '' });
@@ -115,20 +121,63 @@
   }
   // text/plain keeps the browser from sending a preflight request, which Apps Script can't answer.
   async function api(action, data) {
-    let res;
-    try {
-      res = await fetch(apiUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: S.cur.k, passcode: S.cur.p || '', data: data || {} }) });
-    } catch (e) {
-      throw new Error('Couldn’t reach the sign-up. Check your connection and try again.');
-    }
+    const req = { action, token: S.cur.k, passcode: S.cur.p || '', data: data || {} };
     let out;
-    try { out = await res.json(); } catch (e) { throw new Error('The sign-up sent back something unexpected. Try again in a minute.'); }
+    if (S.demo) {
+      try { out = window.BoothDemo.respond(req); } catch (e) { throw new Error('Something went wrong in the demo. Try starting the demo over.'); }
+    } else {
+      let res;
+      try {
+        res = await fetch(apiUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req) });
+      } catch (e) {
+        throw new Error('Couldn’t reach the sign-up. Check your connection and try again.');
+      }
+      try { out = await res.json(); } catch (e) { throw new Error('The sign-up sent back something unexpected. Try again in a minute.'); }
+    }
     if (!out.ok) { const err = new Error(out.error || 'Something went wrong.'); err.code = out.code || ''; throw err; }
     return out.data;
   }
 
+  // ---------- the demo ----------
+  // #demo runs the real rules on made-up troops and families inside this
+  // browser (site/demo.js). While it is on, api() answers from there and never
+  // calls Google, and the page uses the demo's own list of links. It stays on
+  // for this browser tab until "Leave the demo" or a real link is opened.
+
+  function demoWasOn() { try { return sessionStorage.getItem(DEMO_ON) === '1'; } catch (e) { return false; } }
+  function loadScript(src) {
+    return new Promise((done, fail) => {
+      const el = document.createElement('script');
+      el.src = src + (VER ? '?v=' + VER : '');
+      el.onload = done;
+      el.onerror = () => { el.remove(); fail(new Error('load')); };
+      document.head.appendChild(el);
+    });
+  }
+  let demoFiles = null;
+  async function startDemo() {
+    if (!window.BoothDemo) {
+      // core.js first: seed.js and demo.js use what it sets up.
+      if (!demoFiles) demoFiles = (async () => { for (const f of ['demo/core.js', 'demo/seed.js', 'demo.js']) await loadScript(f); })();
+      try { await demoFiles; } catch (e) { demoFiles = null; throw e; }
+    }
+    if (S.demo) return;
+    S.demo = true;
+    try { sessionStorage.setItem(DEMO_ON, '1'); } catch (e) { /* the demo lasts until this page is reloaded */ }
+    S.links = window.BoothDemo.links();
+    useLink(S.links[0]);
+  }
+  function endDemo() {
+    S.demo = false;
+    try { sessionStorage.removeItem(DEMO_ON); } catch (e) { /* ignore */ }
+    S.links = loadLinks();
+    S.cur = S.links[0] || null;
+    S.troop = null; S.board = null; S.meta = null; S.families = null; S.open = {}; S.newLink = null;
+    S.lastRoute = '';
+  }
+
   function noteBoard(b) {
-    Object.assign(S.cur, { role: b.role, troop: b.troop.label, label: b.troop.label + (b.role === 'admin' ? ' leader' : ' family') });
+    Object.assign(S.cur, { role: b.role, troop: b.troop.label, label: S.cur.d ? S.cur.label : b.troop.label + (b.role === 'admin' ? ' leader' : ' family') });
     S.troop = b.troop;
     if (b.role === 'admin') S.meta = { settings: b.settings, troops: b.troops, people: b.people, admin: b.admin };
     saveLinks();
@@ -145,11 +194,18 @@
   const TAB_OF = { '': 'coverage', coverage: 'coverage', booths: 'booths', booth: 'booths', 'booth-new': 'booths', 'booth-edit': 'booths', families: 'families', 'family-new': 'families', 'family-edit': 'families', texts: 'texts', totals: 'totals' };
 
   function renderChrome() {
-    const troop = S.cur && S.cur.troop;
+    const demoHome = parseRoute().name === 'demo';
+    const troop = !demoHome && S.cur && S.cur.troop;
+    const bar = document.getElementById('demo-bar');
+    if (bar) {
+      bar.hidden = !S.demo;
+      bar.innerHTML = S.demo ? `<div class="wrap demo-row"><span><b>Demo.</b> Made-up troops and families. Nothing is sent to anyone.</span>
+        <span class="demo-acts">${demoHome ? '' : '<a href="#demo">Demo menu</a>'}<button type="button" class="small" data-act="demo-leave">Leave the demo</button></span></div>` : '';
+    }
     document.getElementById('brand').innerHTML = troop ? `<span class="troop">${esc(troop)}</span> booth sign-up` : 'Cookie booth sign-up';
     document.title = troop ? troop + ' booth sign-up' : 'Cookie booth sign-up';
     const tabs = document.getElementById('tabs');
-    if (S.cur && S.cur.role === 'admin') {
+    if (!demoHome && S.cur && S.cur.role === 'admin') {
       const cur = TAB_OF[parseRoute().name];
       tabs.innerHTML = [['coverage', 'Coverage'], ['booths', 'Booths'], ['families', 'Families'], ['texts', 'Texts'], ['totals', 'Totals']]
         .map(([k, l]) => `<a href="#/${k}"${cur === k ? ' aria-current="page"' : ''}>${l}</a>`).join('');
@@ -162,7 +218,7 @@
       ? `<label><span class="sr-only">Switch to another saved link</span><select data-change="switch-link">${S.links.map((l, i) => `<option value="${i}"${l === S.cur ? ' selected' : ''}>${esc(l.label || 'Saved link ' + (i + 1))}</option>`).join('')}</select></label>`
       : '';
     document.getElementById('foot').innerHTML = '<p>A volunteer-run sign-up for troop families. Not an official Girl Scouts website.</p>' +
-      (S.cur ? '<p><button type="button" data-act="forget">Forget this link on this device</button></p>' : '');
+      (S.cur && !S.demo ? '<p><button type="button" data-act="forget">Forget this link on this device</button></p>' : '');
   }
 
   let seq = 0;
@@ -170,13 +226,21 @@
     const my = ++seq;
     takeLinkFromAddress();
     const r = parseRoute();
+    if (!S.demo && (r.name === 'demo' || demoWasOn())) {
+      try { await startDemo(); } catch (e) {
+        if (my === seq) { renderChrome(); app.innerHTML = '<div class="form-error">The demo didn’t load. Check your connection and try again.</div><div class="row"><button type="button" data-act="reload">Try again</button></div>'; }
+        return;
+      }
+      if (my !== seq) return;
+    }
     const key = (S.cur ? S.cur.k : '') + '|' + r.name + '|' + r.id;
     const changed = key !== S.lastRoute;
     S.lastRoute = key;
     if (changed) { S.open = {}; window.scrollTo(0, 0); }
     renderChrome();
+    if (r.name === 'demo') return renderDemoHome();
     if (!S.cur) return renderWelcome();
-    if (!apiUrl()) return renderNotConnected();
+    if (!S.demo && !apiUrl()) return renderNotConnected();
     if (changed) app.innerHTML = '<p class="loading">Loading…</p>';
     try {
       const view = await load(r);
@@ -223,6 +287,7 @@
     app.innerHTML = `<h1>Cookie booth sign-up</h1>
       <p>Open the private link your troop sent you by email or text. It brings you straight to your family’s sign-up. There’s no account or password.</p>
       <p class="muted">Lost your link? Ask your troop cookie coordinator for a new one.</p>
+      <p class="muted">Troop leader? <a href="#demo">Try the demo</a> with made-up troops and families.</p>
       <div id="dev-links"></div>`;
     if (!CFG.dev) return;
     try {
@@ -232,6 +297,31 @@
         box.innerHTML = `<div class="card"><h2>Demo links</h2><p class="small muted">Fake data on this computer only.</p>${links.map((l) => `<p><a href="${esc(l.url)}">${esc(l.label)}</a></p>`).join('')}</div>`;
       }
     } catch (e) { /* not the dev server */ }
+  }
+
+  function renderDemoHome() {
+    S.redraw = null;
+    const people = S.links.map((l, i) => ({ l, i })).sort((a, c) => (a.l.o || 0) - (c.l.o || 0));
+    const buttons = (leaders) => people.filter(({ l }) => !!l.p === leaders)
+      .map(({ l, i }) => `<button type="button" class="${leaders ? 'primary' : ''}" data-act="demo-as" data-i="${i}">${esc(l.label)}</button>`).join('');
+    app.innerHTML = `<h1>Try the booth sign-up</h1>
+      <p>This demo has two made-up troops, 1111 and 2222, that share some booths, and a few made-up families. It runs only on this phone or computer: nothing goes to Google, no email or text is sent, and no real family is in it.</p>
+      <h2>See what a troop leader sees</h2>
+      <p class="small muted">Coverage for the next two weeks, booths and rosters, families, texts to send, and totals.</p>
+      <div class="row">${buttons(true)}</div>
+      <p class="small muted">Real leader links also ask for a six-digit passcode the first time on each phone. The demo fills it in for you.</p>
+      <h2>See what a family sees</h2>
+      <p class="small muted">Families open a private link and pick shifts. No account or password. The Riveras have a scout in each troop, like a family with sisters in both.</p>
+      <div class="row">${buttons(false)}</div>
+      <h2>Things to try</h2>
+      <ul>
+        <li>As the Troop 1111 leader, add a booth and tick Troop 2222 to make it a joint booth.</li>
+        <li>As a family, sign up for a shift. Then switch to the leader with the menu at the top of the page and find it on the booth’s roster.</li>
+        <li>Open a booth’s roster and try Came and No show, the way a leader would on booth day.</li>
+      </ul>
+      <p class="small muted">Switch between people any time with the menu at the top. The real sign-up takes a few seconds to save, because it writes to a Google Sheet.</p>
+      <div class="card"><p>Your changes stay on this device. Start over to get the made-up troops back as they were.</p>
+        <div class="row"><button type="button" data-act="demo-reset">Start the demo over</button><button type="button" data-act="demo-leave">Leave the demo</button></div></div>`;
   }
 
   function renderNotConnected() {
@@ -827,6 +917,24 @@
 
   const ACTS = {
     reload: () => route(),
+    'demo-as': (el) => {
+      const l = S.links[+el.dataset.i];
+      if (!l) return;
+      useLink(l);
+      location.hash = '#/';
+    },
+    'demo-reset': () => {
+      if (!confirm('Start the demo over? Everything you changed in the demo is cleared.')) return;
+      S.links = window.BoothDemo.reset();
+      useLink(S.links[0]);
+      S.lastRoute = '';
+      toast('The demo is back to the start.');
+      route();
+    },
+    'demo-leave': () => {
+      endDemo();
+      if (location.hash !== '#/') location.hash = '#/'; else route();
+    },
     forget: () => {
       if (!confirm('Forget this link on this device? You can open it again from the email or text your troop sent.')) return;
       S.links = S.links.filter((l) => l !== S.cur);
@@ -934,7 +1042,8 @@
       renderFamily(b);
       let when = '';
       b.booths.forEach((bo) => bo.shifts.forEach((s) => { if (s.shift_id === data.shift_id) when = bo.date_text + ', ' + s.time_text; }));
-      toast(`You’re signed up for ${when}.` + (b.me.emailed ? ' A confirmation email is on its way.' : ''));
+      const email = S.demo ? ' The real sign-up would email a confirmation now.' : ' A confirmation email is on its way.';
+      toast(`You’re signed up for ${when}.` + (b.me.emailed ? email : ''));
     },
     contact: async (form) => {
       const b = await api('family.contact.save', { contact_pref: radioValue(form, 'contact_pref'), email: field(form, 'email'), phone: field(form, 'phone') });
