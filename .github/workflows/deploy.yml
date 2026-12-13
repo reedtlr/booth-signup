@@ -27,6 +27,11 @@ jobs:
       - name: Run tests
         run: node --test
 
+      # Browsers keep the site's files for up to 10 minutes. Adding this commit's id
+      # to the file names in index.html makes phones fetch new code right after an update.
+      - name: Stamp this version on the page's files
+        run: sed -i -E "s/(config\.js|app\.js|style\.css)\"/\1?v=${GITHUB_SHA::8}\"/g" site/index.html && grep -n "?v=" site/index.html
+
       - name: Publish site/ to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
         with:
