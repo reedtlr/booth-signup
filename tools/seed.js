@@ -4,8 +4,11 @@
 'use strict';
 const Core = require('../backend/core.js');
 
+// The made-up passcode every demo leader gets. Family links ignore it.
+const DEMO_PASSCODE = '246810';
+
 function call(db, env, token, action, data) {
-  const out = Core.respond(db, { action, token, data }, env);
+  const out = Core.respond(db, { action, token, passcode: DEMO_PASSCODE, data }, env);
   if (!out.ok) throw new Error(action + ': ' + out.error);
   return out.data;
 }
@@ -27,8 +30,8 @@ function seed(env, opts) {
   set('site_url', opts.siteUrl || 'http://localhost:8790/');
   set('site_title', 'Cookie booth sign-up (demo)');
 
-  const a = Core.addTroop(db, env, { label: 'Troop 1111', admin_name: 'Sam Rivera', admin_email: 'tcc.1111@example.com' });
-  const b = Core.addTroop(db, env, { label: 'Troop 2222', admin_name: 'Jordan Lee', admin_email: 'tcc.2222@example.com' });
+  const a = Core.addTroop(db, env, { label: 'Troop 1111', admin_name: 'Sam Rivera', admin_email: 'tcc.1111@example.com', passcode: DEMO_PASSCODE });
+  const b = Core.addTroop(db, env, { label: 'Troop 2222', admin_name: 'Jordan Lee', admin_email: 'tcc.2222@example.com', passcode: DEMO_PASSCODE });
   const A = a.admin.token, B = b.admin.token;
   const A_ID = a.troop.troop_id, B_ID = b.troop.troop_id;
 
@@ -78,8 +81,8 @@ function seed(env, opts) {
   const link = (token) => Core.linkFor(Core.settingsMap(db), token);
   const hh = (id) => db.households.find((h) => h.household_id === id);
   const links = [
-    ['Leader, Troop 1111 (host of most booths)', link(A)],
-    ['Leader, Troop 2222 (sister troop)', link(B)],
+    ['Leader, Troop 1111 (host of most booths), passcode ' + DEMO_PASSCODE, link(A)],
+    ['Leader, Troop 2222 (sister troop), passcode ' + DEMO_PASSCODE, link(B)],
     ['Family, Troop 1111 (Rivera)', link(hh(rivera.household_id).token)],
     ['Family, Troop 2222 (Rivera, same parent)', link(hh(riveraB.household_id).token)],
     ['Family, Troop 2222 (Lee)', link(hh(lee.household_id).token)]
@@ -88,4 +91,4 @@ function seed(env, opts) {
   return { db, links, ids: { A, B, A_ID, B_ID, b1, b2, b3 } };
 }
 
-module.exports = { seed, saturday };
+module.exports = { seed, saturday, DEMO_PASSCODE };

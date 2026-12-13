@@ -36,6 +36,7 @@ function doPost(e) {
     // Changes always read the Sheet itself. Reads use the quick copy.
     var db = write ? readDb_() : (cacheRead_() || readDbAndCache_());
     var out = Core.respond(db, req, env_());
+    if (!out.ok && out.code === 'passcode_wrong' && out.failed_admin) recordPasscodeFailure_(out.failed_admin, !!lock);
     if (out.ok && out.mutations.length) {
       if (!write) throw new Error('The read "' + req.action + '" tried to change data.');
       applyMutations_(db, out.mutations);
@@ -62,6 +63,7 @@ function onOpen() {
     .addItem('Add a troop', 'menuAddTroop')
     .addItem('Add a leader to a troop', 'menuAddLeader')
     .addItem('Show leader links', 'menuShowLeaderLinks')
+    .addItem('New leader passcode', 'menuNewPasscode')
     .addSeparator()
     .addItem('Turn on daily reminder emails', 'menuRemindersOn')
     .addItem('Turn off daily reminder emails', 'menuRemindersOff')
@@ -120,8 +122,7 @@ function menuAddTroop() {
   runOwnerAction_(ui, function (db) {
     return Core.addTroop(db, env_(), { label: label, admin_name: name, admin_email: email, contact_name: name, contact_email: email });
   }, function (out, db) {
-    return label + ' is added.\n\nPrivate leader link for ' + name + ':\n\n' + leaderLink_(db, out.admin.token) +
-      '\n\nSend it to them privately. Anyone with this link can manage ' + label + '\'s booths and families.';
+    return label + ' is added.\n\n' + leaderCard_(db, name, out);
   });
 }
 
@@ -136,7 +137,22 @@ function menuAddLeader() {
   runOwnerAction_(ui, function (db) {
     return Core.addAdmin(db, env_(), { troop_label: troop, name: name, email: email });
   }, function (out, db) {
-    return name + ' can now manage ' + out.troop.label + '.\n\nPrivate leader link:\n\n' + leaderLink_(db, out.admin.token) + '\n\nSend it to them privately.';
+    return name + ' can now manage ' + out.troop.label + '.\n\n' + leaderCard_(db, name, out);
+  });
+}
+
+function menuNewPasscode() {
+  var ui = SpreadsheetApp.getUi();
+  var troop = ask_(ui, 'New leader passcode', 'Troop name exactly as on the Troops tab, for example: Troop 1234');
+  if (troop === null) return;
+  var name = ask_(ui, 'New leader passcode', 'Leader\'s name exactly as on the Leaders tab:');
+  if (name === null) return;
+  runOwnerAction_(ui, function (db) {
+    return Core.newLeaderPasscode(db, env_(), { troop_label: troop, name: name });
+  }, function (out) {
+    return 'New passcode for ' + out.admin.name + ' (' + out.troop.label + '): ' + out.passcode +
+      '\n\nThe old passcode stops working now, and the link is unlocked if it was locked. Their link stays the same. ' +
+      'Give them the new passcode by text, phone or in person.';
   });
 }
 
@@ -148,7 +164,9 @@ function menuShowLeaderLinks() {
   var lines = db.admins.filter(function (a) { return String(a.active || 'yes').toLowerCase() !== 'no'; }).map(function (a) {
     return (troops[a.troop_id] || 'Unknown troop') + ', ' + a.name + ':\n' + leaderLink_(db, a.token);
   });
-  ui.alert('Leader links', lines.length ? lines.join('\n\n') : 'No leaders yet. Use Booth sign-up > Add a troop.', ui.ButtonSet.OK);
+  ui.alert('Leader links', lines.length ? lines.join('\n\n') +
+    '\n\nPasscodes aren\'t stored, so they can\'t be shown again. If one is lost, use Booth sign-up > New leader passcode.'
+    : 'No leaders yet. Use Booth sign-up > Add a troop.', ui.ButtonSet.OK);
 }
 
 // ---------- daily reminder emails ----------
@@ -224,7 +242,21 @@ function ask_(ui, title, prompt) {
 
 function leaderLink_(db, token) {
   var link = Core.linkFor(Core.settingsMap(db), token);
-  return link || ('(Set site_url on the Settings tab first. Token: ' + token + ')');
+  return link || '(No link yet: put the website address in site_url on the Settings tab, then use Booth sign-up > Show leader links.)';
+}
+
+// What the menu shows after adding a leader: the link, the passcode, and how to send them.
+function leaderCard_(db, name, out) {
+  return 'Private leader link for ' + name + ':\n\n' + leaderLink_(db, out.admin.token) +
+    '\n\nLeader passcode: ' + out.passcode +
+    '\n\nSend the link and the passcode separately, for example the link by email and the passcode by text or in person. ' +
+    'The page asks for the passcode once on each phone or computer. Write it down now: it isn\'t stored, so it can\'t be shown again ' +
+    '(Booth sign-up > New leader passcode makes a new one).\n\n' + keyNote_(out.troop.label);
+}
+
+function keyNote_(label) {
+  return 'Together, the link and passcode open ' + label + '\'s leader pages, including families\' contact details. ' +
+    'If the passcode is shared by mistake, make a new one. If the link is, set active to no for that leader on the Leaders tab, then add them again.';
 }
 
 function toast_(msg) {
@@ -303,6 +335,28 @@ function cacheClear_() {
     if (head) cache.removeAll(cacheParts_(head));
   } catch (err) {
     console.warn('Could not clear the quick copy: ' + err);
+  }
+}
+
+// Counts a wrong leader passcode. Reads the Sheet fresh, because the check that
+// failed may have run on the quick copy. After PASSCODE_TRIES wrong tries the
+// link locks until the owner makes a new passcode.
+function recordPasscodeFailure_(adminId, haveLock) {
+  var lock = haveLock ? null : LockService.getScriptLock();
+  if (lock && !lock.tryLock(10000)) return;
+  try {
+    var db = readDb_();
+    var out = Core.passcodeFailed(db, env_(), adminId);
+    if (out.mutations.length) {
+      applyMutations_(db, out.mutations);
+      SpreadsheetApp.flush();
+      cacheWrite_(db);
+    }
+  } catch (err) {
+    console.error('Could not count a wrong passcode: ' + err);
+    cacheClear_();
+  } finally {
+    if (lock) lock.releaseLock();
   }
 }
 
@@ -388,7 +442,20 @@ function applyMutations_(db, mutations) {
     var t = Core.TABLES[table];
     var sh = ss.getSheetByName(t.sheet);
     if (!sh) throw new Error('Missing tab "' + t.sheet + '". Run Booth sign-up > Set up or repair the sheet.');
-    var header = (db._headers && db._headers[table] && db._headers[table].length) ? db._headers[table] : headerOf_(sh);
+    var header = ((db._headers && db._headers[table] && db._headers[table].length) ? db._headers[table] : headerOf_(sh)).slice();
+    // A newer version of the code may add columns. Add any that are missing,
+    // so an update works without running setup first.
+    byTable[table].forEach(function (m) {
+      t.cols.forEach(function (c) {
+        if (m.row && m.row[c] !== undefined && header.indexOf(c) < 0) {
+          header.push(c);
+          if (header.length > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), header.length - sh.getMaxColumns());
+          sh.getRange(1, header.length).setValue(c).setFontWeight('bold');
+          if (sh.getMaxRows() > 1) sh.getRange(2, header.length, sh.getMaxRows() - 1, 1).setNumberFormat('@');
+        }
+      });
+    });
+    if (db._headers) db._headers[table] = header;
     var idCol = t.cols[0];
     var inserts = [], updates = {};
     byTable[table].forEach(function (m) {
@@ -432,8 +499,21 @@ function env_() {
   return {
     nowIn: function (tz) { return Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'HH:mm"); },
     newId: function (prefix) { return prefix + '_' + Utilities.getUuid().replace(/-/g, '').slice(0, 12); },
-    newToken: function () { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); }
+    newToken: function () { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); },
+    newPasscode: function () { return newPasscode_(); },
+    hash: function (text) { return sha256Hex_(text); }
   };
+}
+
+// Six random digits, from the random part of a UUID (48 bits, so the remainder is near even).
+function newPasscode_() {
+  var n = parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 12), 16) % 1000000;
+  return ('00000' + n).slice(-6);
+}
+
+function sha256Hex_(text) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
 }
 
 function sendEmails_(emails) {

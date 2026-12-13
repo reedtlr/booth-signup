@@ -93,6 +93,8 @@ class FakeRange {
 
 function pad(n) { return String(n).padStart(2, '0'); }
 
+const TEST_PASSCODE = '135790';
+
 function makeGoogle() {
   const sheets = [new FakeSheet('Sheet1')];
   const ss = {
@@ -126,6 +128,10 @@ function makeGoogle() {
     MailApp: { getRemainingDailyQuota: () => 100, sendEmail: (to, subject, body, opts) => sent.push({ to, subject, body, opts }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
+      DigestAlgorithm: { SHA_256: 'SHA_256' },
+      Charset: { UTF_8: 'UTF_8' },
+      // Like Apps Script, returns signed bytes (-128 to 127).
+      computeDigest: (alg, text) => [...crypto.createHash('sha256').update(text, 'utf8').digest()].map((b) => (b > 127 ? b - 256 : b)),
       formatDate: (d, tz, pattern) => pattern.replace(/'([^']*)'|yyyy|MM|dd|HH|mm/g, (t, lit) => {
         if (lit !== undefined) return lit;
         return { yyyy: String(d.getFullYear()), MM: pad(d.getMonth() + 1), dd: pad(d.getDate()), HH: pad(d.getHours()), mm: pad(d.getMinutes()) }[t];
@@ -134,8 +140,13 @@ function makeGoogle() {
   };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(CODE, 'utf8'), sandbox, { filename: 'Code.gs' });
-  const post = (body) => JSON.parse(sandbox.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).getContent());
-  return { g: sandbox, ss, ui, sent, post, cache, sheet: (n) => ss.getSheetByName(n) };
+  // Every leader gets the same known passcode in tests, and requests send it
+  // unless a test gives its own. The real maker is kept for its own test.
+  const realNewPasscode = sandbox.newPasscode_;
+  sandbox.newPasscode_ = () => TEST_PASSCODE;
+  const withPasscode = (body) => (typeof body === 'object' && body && body.passcode === undefined ? { ...body, passcode: TEST_PASSCODE } : body);
+  const post = (body) => JSON.parse(sandbox.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(withPasscode(body)) } }).getContent());
+  return { g: sandbox, ss, ui, sent, post, cache, realNewPasscode, sheet: (n) => ss.getSheetByName(n) };
 }
 
 function rowsAsObjects(sheet) {
@@ -440,4 +451,99 @@ test('the quick copy is split into parts under the 100 KB limit', () => {
   const f2 = t.post({ action: 'admin.families', token: A });
   assert.equal(FakeSheet.reads, 0, 'served from the parts');
   assert.deepEqual(f2.data, f1.data, 'accented names come back the same');
+});
+
+test('adding a troop before site_url is set explains what to do, and shows no raw code', () => {
+  const t = makeGoogle();
+  t.g.setup();
+  t.ui.answers.push('Troop 1111', 'Sam Rivera', '');
+  t.g.menuAddTroop();
+  const msg = t.ui.alerts[0].msg;
+  assert.match(msg, /No link yet: put the website address in site_url/);
+  assert.doesNotMatch(msg, /[0-9a-f]{64}/, 'the bare link code is not shown');
+  assert.match(msg, /Leader passcode: \d{6}/);
+  assert.match(msg, /Send the link and the passcode separately/);
+  // After setting site_url, Show leader links gives a working link.
+  const settings = t.sheet('Settings');
+  const row = rowsAsObjects(settings).findIndex((r) => r.key === 'site_url') + 2;
+  settings.getRange(row, 2).setValue('https://example.github.io/booth-signup/');
+  t.g.onEdit();
+  t.g.menuShowLeaderLinks();
+  assert.match(t.ui.alerts[1].msg, /Troop 1111, Sam Rivera:\nhttps:\/\/example\.github\.io\/booth-signup\/#k=[0-9a-f]{64}/);
+});
+
+test('leader passcodes: stored only as a hash, wrong tries counted, then locked, a new one unlocks', () => {
+  const t = makeGoogle();
+  t.g.setup();
+  t.ui.answers.push('Troop 1111', 'Sam Rivera', '');
+  t.g.menuAddTroop();
+  assert.match(t.ui.alerts[0].msg, new RegExp('Leader passcode: ' + TEST_PASSCODE));
+  const leader = () => rowsAsObjects(t.sheet('Leaders'))[0];
+  const token = leader().token;
+  assert.match(leader().passcode_hash, /^[0-9a-f]{16}\$[0-9a-f]{64}$/, 'a salted hash');
+  assert.ok(!JSON.stringify(t.sheet('Leaders').rows()).includes(TEST_PASSCODE), 'the passcode itself is not on the Sheet');
+
+  assert.equal(t.post({ action: 'board', token, passcode: '' }).code, 'passcode_needed');
+  assert.equal(t.post({ action: 'board', token }).ok, true, 'the right passcode works');
+  t.post({ action: 'board', token }); // fills the quick copy
+  const wrong = t.post({ action: 'board', token, passcode: '000000' });
+  assert.equal(wrong.code, 'passcode_wrong');
+  assert.match(wrong.error, /9 tries left/);
+  assert.equal(String(leader().passcode_tries), '1', 'a wrong try on a read is still counted on the Sheet');
+  for (let i = 0; i < 8; i++) t.post({ action: 'board', token, passcode: '000000' });
+  assert.match(t.post({ action: 'board', token, passcode: '000000' }).error, /now locked/);
+  assert.equal(t.post({ action: 'board', token }).code, 'passcode_locked', 'locked even with the right passcode');
+  assert.equal(t.post({ action: 'admin.families', token }).code, 'passcode_locked');
+
+  // The owner makes a new passcode from the menu: unlocked, old one stops working.
+  t.g.newPasscode_ = () => '424242';
+  t.ui.answers.push('troop 1111', 'sam rivera');
+  t.g.menuNewPasscode();
+  assert.match(t.ui.alerts.at(-1).msg, /New passcode for Sam Rivera \(Troop 1111\): 424242/);
+  assert.equal(t.post({ action: 'board', token }).code, 'passcode_wrong', 'the old passcode stops working');
+  assert.equal(t.post({ action: 'board', token, passcode: '424242' }).ok, true, 'the new one works, and the link is unlocked');
+  assert.equal(t.post({ action: 'board', token, passcode: ' 424 242 ' }).ok, true, 'spaces are ignored');
+  t.ui.answers.push('Troop 1111', 'Nobody');
+  t.g.menuNewPasscode();
+  assert.match(t.ui.alerts.at(-1).msg, /No leader by that name/);
+});
+
+test('leader passcodes: an older Sheet gets the new columns, and the switch turns them off', () => {
+  const t = makeGoogle();
+  t.g.setup();
+  t.ui.answers.push('Troop 1111', 'Sam Rivera', '');
+  t.g.menuAddTroop();
+  // Make the Leaders tab look like it did before passcodes.
+  const sh = t.sheet('Leaders');
+  const header = sh.rows()[0];
+  for (const col of ['passcode_hash', 'passcode_tries']) {
+    const c = header.indexOf(col) + 1;
+    for (let r = 1; r <= sh.getLastRow(); r++) sh.cells.delete(r + ':' + c);
+  }
+  t.g.cacheClear_();
+  const token = rowsAsObjects(sh)[0].token;
+  const unset = t.post({ action: 'board', token });
+  assert.equal(unset.code, 'passcode_unset');
+  assert.match(unset.error, /New leader passcode/);
+  t.ui.answers.push('Troop 1111', 'Sam Rivera');
+  t.g.menuNewPasscode();
+  assert.ok(sh.rows()[0].includes('passcode_hash'), 'the column is added back');
+  assert.equal(t.post({ action: 'board', token }).ok, true);
+
+  // leader_passcodes = no: the link alone works again.
+  const settings = t.sheet('Settings');
+  const row = rowsAsObjects(settings).findIndex((r) => r.key === 'leader_passcodes') + 2;
+  assert.ok(row > 1, 'the setting is on the Settings tab');
+  settings.getRange(row, 2).setValue('no');
+  t.g.onEdit();
+  assert.equal(t.post({ action: 'board', token, passcode: '' }).ok, true);
+});
+
+test('the real passcode maker and hash', () => {
+  const t = makeGoogle();
+  const seen = new Set();
+  for (let i = 0; i < 200; i++) { const p = t.realNewPasscode(); assert.match(p, /^\d{6}$/); seen.add(p); }
+  assert.ok(seen.size > 190, 'passcodes vary');
+  assert.equal(t.g.sha256Hex_('abc'), crypto.createHash('sha256').update('abc').digest('hex'));
+  assert.equal(t.g.sha256Hex_('é'), crypto.createHash('sha256').update('é', 'utf8').digest('hex'));
 });

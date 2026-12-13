@@ -27,8 +27,12 @@ phone, and a menu at the top switches between them.
 
 ## Leaders
 
-Each leader gets a private **leader link** (added from the Sheet menu). The
-leader pages:
+Each leader gets a private **leader link** and a six digit **passcode**, both
+from the Sheet menu. The page asks for the passcode once on each phone or
+computer and remembers it there. So a forwarded leader link alone opens
+nothing, and after 10 wrong passcodes the link locks until the Sheet owner makes
+a new passcode. Only a salted hash of the passcode is kept in the Sheet. To use
+links alone, set `leader_passcodes` to `no`. The leader pages:
 
 * **Coverage:** the next 14 days. Every shift, for every troop on the booth,
   in words: Open, Needs 1 more adult, Needs a registered adult, Needs scouts,

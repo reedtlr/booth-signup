@@ -2,13 +2,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Core = require('../backend/core.js');
-const { seed } = require('../tools/seed.js');
+const { seed, DEMO_PASSCODE } = require('../tools/seed.js');
 const { makeEnv } = require('./helpers.js');
 
 function fresh(now) {
   const env = makeEnv(now);
   const s = seed(env);
-  const call = (token, action, data) => Core.respond(s.db, { action, token, data }, env);
+  const call = (token, action, data, passcode) => Core.respond(s.db, { action, token, data, passcode: passcode === undefined ? DEMO_PASSCODE : passcode }, env);
   const ok = (token, action, data) => {
     const out = call(token, action, data);
     assert.equal(out.ok, true, action + ' failed: ' + out.error);
@@ -351,3 +351,38 @@ function addDaysStr(date, n) {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
+
+test('leader passcodes: needed for leader links only, counted and locked by the caller, reset by the owner', () => {
+  const { db, env, ids, call, familyToken } = fresh();
+  assert.equal(call(ids.A, 'board', {}, '').code, 'passcode_needed');
+  const wrong = call(ids.A, 'board', {}, '999999');
+  assert.equal(wrong.code, 'passcode_wrong');
+  assert.ok(wrong.failed_admin, 'says which leader, so the Sheet can count it');
+  assert.equal(wrong.mutations.length, 0, 'the check itself changes nothing');
+  assert.equal(call(ids.A, 'board').ok, true);
+  assert.equal(call(familyToken(ids.A_ID, 'Kim Tran'), 'board', {}, '').ok, true, 'family links need no passcode');
+  assert.ok(!JSON.stringify(db.admins).includes(DEMO_PASSCODE), 'only a hash is kept');
+
+  const apply = (out) => out.mutations.forEach((m) => {
+    const rows = db[m.table];
+    const i = rows.findIndex((r) => r[Core.TABLES[m.table].cols[0]] === m.id);
+    if (m.op === 'insert') rows.push(m.row); else rows[i] = m.row;
+  });
+  for (let i = 0; i < Core.PASSCODE_TRIES; i++) apply(Core.passcodeFailed(db, env, wrong.failed_admin));
+  assert.equal(call(ids.A, 'board').code, 'passcode_locked');
+  assert.equal(call(ids.B, 'board').ok, true, 'the other troop is not affected');
+
+  const out = Core.newLeaderPasscode(db, env, { troop_label: 'Troop 1111', name: 'Sam Rivera', passcode: '112233' });
+  apply(out);
+  assert.equal(out.passcode, '112233');
+  assert.equal(call(ids.A, 'board').code, 'passcode_wrong');
+  assert.equal(call(ids.A, 'board', {}, '112233').ok, true);
+  assert.equal(db.log.at(-1).action, 'leader.passcode');
+  assert.ok(!JSON.stringify(db.log).includes('112233'), 'the log never holds a passcode');
+});
+
+test('leader passcodes can be turned off', () => {
+  const { db, ids, call } = fresh();
+  db.settings.find((r) => r.key === 'leader_passcodes').value = 'no';
+  assert.equal(call(ids.A, 'board', {}, '').ok, true);
+});

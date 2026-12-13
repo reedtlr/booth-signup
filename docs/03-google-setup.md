@@ -61,9 +61,19 @@ Everything else has a sensible default. Each setting has a note beside it.
 and email. The email becomes the reply-to address on emails to that troop's
 families.
 
-You get a **leader link**. Open it on your phone and bookmark it. Add co-leaders
-with **Booth sign-up > Add a leader to a troop**. **Show leader links** lists
-them all again.
+You get a **leader link** and a six digit **leader passcode**. Write the
+passcode down: only a scrambled copy (a hash) is kept, so it can't be shown
+again. Open the link on your phone, enter the passcode once, and bookmark it.
+
+Add co-leaders with **Booth sign-up > Add a leader to a troop**. Send each one
+the link and the passcode by different routes, for example the link by email
+and the passcode by text or in person. **Show leader links** lists the links
+again. **New leader passcode** makes a new passcode for a leader who lost theirs
+or locked their link (10 wrong tries), and the old one stops working.
+
+If a leader link is ever shared by mistake, set `active` to `no` on that
+leader's row in the Leaders tab (it stops at once), then add them again for a
+new link.
 
 Then, from the leader link: **Families > Add a family** for each family, and
 send each one its link (Copy, Email or Text).
@@ -83,6 +93,13 @@ page instead.
 
 The web app URL stays the same, so nothing else changes. If you skip step 2,
 the site keeps running the old code.
+
+3. Run **Booth sign-up > Set up or repair the sheet**. It adds any new tabs,
+   columns or settings a newer version needs, and never removes anything.
+
+If the update adds leader passcodes (December 2026), leaders who were added
+before it need one: run **Booth sign-up > New leader passcode** for each. Until
+then their link says a passcode isn't set yet.
 
 ## Limits to know
 

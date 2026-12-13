@@ -104,7 +104,7 @@
   async function api(action, data) {
     let res;
     try {
-      res = await fetch(apiUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: S.cur.k, data: data || {} }) });
+      res = await fetch(apiUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: S.cur.k, passcode: S.cur.p || '', data: data || {} }) });
     } catch (e) {
       throw new Error('Couldn’t reach the sign-up. Check your connection and try again.');
     }
@@ -173,7 +173,7 @@
       if (changed) app.focus({ preventScroll: true });
     } catch (e) {
       if (my !== seq) return;
-      if (e.code === 'link') renderBadLink(); else renderProblem(e);
+      if (e.code === 'link') renderBadLink(); else if (isPasscodeError(e)) renderPasscode(e); else renderProblem(e);
     }
   }
 
@@ -231,6 +231,30 @@
       <p>It may have been replaced with a new one. Ask your troop cookie coordinator to send you a new link.</p>
       <div class="row"><button type="button" data-act="forget">Forget this link on this device</button></div>
       ${S.links.length > 1 ? '<p class="muted">Or pick another saved link at the top of the page.</p>' : ''}`;
+  }
+
+  function isPasscodeError(e) { return /^passcode_/.test(e.code || ''); }
+
+  // Leader links also need the leader's passcode, asked for once per device and
+  // saved with the link. A passcode the sign-up rejects is forgotten at once, so a
+  // stale one can't use up tries.
+  function renderPasscode(e) {
+    S.redraw = null;
+    if (e.code === 'passcode_wrong' && S.cur) { delete S.cur.p; saveLinks(); }
+    const canTry = e.code === 'passcode_needed' || e.code === 'passcode_wrong';
+    app.innerHTML = `<h1>Leader passcode</h1>
+      ${canTry ? `<p>Enter the passcode that came with your leader link. This phone or computer remembers it, so you only do this once here.</p>
+      ${e.code === 'passcode_wrong' ? `<div class="form-error">${esc(e.message)}</div>` : ''}
+      <form data-form="passcode" autocomplete="off">
+        <label>Passcode <input name="passcode" type="password" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20" required></label>
+        <div class="form-error" hidden></div>
+        <div class="row"><button type="submit" class="primary" data-busy="Checking…">Open leader pages</button></div>
+      </form>
+      <p class="muted">Lost it? Ask the person who runs your sign-up Sheet for a new passcode.</p>`
+      : `<div class="form-error">${esc(e.message)}</div><div class="row"><button type="button" data-act="reload">Try again</button></div>`}
+      ${S.links.length > 1 ? '<p class="muted">Or pick another saved link at the top of the page.</p>' : ''}`;
+    const input = app.querySelector('input[name=passcode]');
+    if (input) input.focus();
   }
 
   function renderProblem(e) {
@@ -849,7 +873,7 @@
     if (el.disabled) return;
     el.disabled = true;
     el.setAttribute('aria-busy', 'true');
-    try { await ACTS[el.dataset.act](el); } catch (err) { if (err.code === 'link') renderBadLink(); else toast(err.message, true); } finally { el.disabled = false; el.removeAttribute('aria-busy'); }
+    try { await ACTS[el.dataset.act](el); } catch (err) { if (err.code === 'link') renderBadLink(); else if (isPasscodeError(err)) renderPasscode(err); else toast(err.message, true); } finally { el.disabled = false; el.removeAttribute('aria-busy'); }
   });
 
   document.addEventListener('change', (e) => {
@@ -876,6 +900,16 @@
   const radioValue = (form, name) => { const el = form.querySelector(`input[name="${name}"]:checked`); return el ? el.value : ''; };
 
   const FORMS = {
+    // Checks the passcode with a quick read before saving it on this device.
+    passcode: async (form) => {
+      const p = field(form, 'passcode').replace(/\s+/g, '');
+      if (!p) throw new Error('Enter your leader passcode.');
+      S.cur.p = p;
+      await api('board');
+      saveLinks();
+      S.lastRoute = '';
+      await route();
+    },
     signup: async (form) => {
       const data = { shift_id: form.dataset.shift, scout_ids: checkedValues(form, 'scout'), adult_ids: checkedValues(form, 'adult') };
       if (!data.scout_ids.length && !data.adult_ids.length) throw new Error('Pick at least one scout or adult.');
@@ -940,11 +974,12 @@
     if (err) err.hidden = true;
     // Google takes a few seconds to save, so say so on the button.
     const label = btn ? btn.textContent : '';
-    if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; btn.setAttribute('aria-busy', 'true'); }
+    if (btn) { btn.disabled = true; btn.textContent = btn.dataset.busy || 'Saving…'; btn.setAttribute('aria-busy', 'true'); }
     try {
       await FORMS[form.dataset.form](form);
     } catch (x) {
       if (x.code === 'link') renderBadLink();
+      else if (isPasscodeError(x)) renderPasscode(x);
       else if (err && form.isConnected) { err.textContent = x.message; err.hidden = false; err.scrollIntoView({ block: 'nearest' }); }
       else toast(x.message, true);
     } finally {

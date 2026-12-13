@@ -22,7 +22,7 @@ var Core = (function () {
   var TABLES = {
     settings: { sheet: 'Settings', cols: ['key', 'value', 'notes'] },
     troops: { sheet: 'Troops', cols: ['troop_id', 'label', 'contact_name', 'contact_email', 'active'] },
-    admins: { sheet: 'Leaders', cols: ['admin_id', 'troop_id', 'name', 'email', 'token', 'active'] },
+    admins: { sheet: 'Leaders', cols: ['admin_id', 'troop_id', 'name', 'email', 'token', 'active', 'passcode_hash', 'passcode_tries'] },
     households: { sheet: 'Families', cols: ['household_id', 'troop_id', 'contact_name', 'email', 'phone', 'token', 'active', 'created_at', 'contact_pref'] },
     scouts: { sheet: 'Scouts', cols: ['scout_id', 'household_id', 'troop_id', 'first_name', 'last_initial', 'grade_level', 'active'] },
     adults: { sheet: 'Adults', cols: ['adult_id', 'household_id', 'troop_id', 'first_name', 'last_name', 'email', 'phone', 'registered_volunteer', 'active'] },
@@ -54,8 +54,14 @@ var Core = (function () {
     ['email_reminders', 'yes', 'yes: email families who chose email a reminder before their shift. Turn it on with Booth sign-up > Turn on daily reminders.'],
     ['reminder_days_before', '1', 'How many days before a shift the reminder goes out (email, and on the leaders\' Texts page).'],
     ['reminder_hour', '17', 'Hour of the day (0 to 23) the daily reminder emails go out. Run Turn on daily reminders again after changing it.'],
-    ['days_ahead_admin', '14', 'How many days ahead the leader Coverage page shows.']
+    ['days_ahead_admin', '14', 'How many days ahead the leader Coverage page shows.'],
+    ['leader_passcodes', 'yes', 'yes: a leader link also needs the leader\'s passcode, asked for once on each phone or computer. Make or reset one with Booth sign-up > New leader passcode.']
   ];
+
+  // Wrong passcodes allowed before a leader link locks. A new passcode unlocks it.
+  var PASSCODE_TRIES = 10;
+  var PASSCODE_UNSET_MSG = 'This leader link needs a passcode, and none is set yet. Ask the person who runs your sign-up Sheet to use Booth sign-up > New leader passcode.';
+  var PASSCODE_LOCKED_MSG = 'This leader link is locked after too many wrong passcodes. Ask the person who runs your sign-up Sheet for a new passcode.';
 
   var GRADE_LEVELS = ['Daisy', 'Brownie', 'Junior', 'Cadette', 'Senior', 'Ambassador'];
   var SOURCES = { troop: 'Troop secured', lottery: 'Council lottery', fcfs: 'Council first come first serve', other: 'Other' };
@@ -214,7 +220,30 @@ var Core = (function () {
 
   // ---------- who is asking ----------
 
-  function authenticate(ctx, token) {
+  // A leader passcode is stored as "salt$hash" (SHA-256 of salt:passcode), never as
+  // the passcode itself. A wrong one is counted by the caller (passcodeFailed),
+  // because the check itself may run on a read-only copy of the data.
+  function hashPasscode(env, passcode, salt) {
+    salt = salt || env.newToken().slice(0, 16);
+    return salt + '$' + env.hash(salt + ':' + passcode);
+  }
+  function checkPasscode(ctx, a, passcode) {
+    var stored = str(a.passcode_hash), tries = int(a.passcode_tries, 0);
+    if (stored.indexOf('$') < 1) fail(PASSCODE_UNSET_MSG, 'passcode_unset');
+    if (tries >= PASSCODE_TRIES) fail(PASSCODE_LOCKED_MSG, 'passcode_locked');
+    var p = str(passcode).replace(/\s+/g, '');
+    if (!p) fail('Enter your leader passcode.', 'passcode_needed');
+    if (hashPasscode(ctx.env, p, stored.split('$')[0]) !== stored) {
+      var left = PASSCODE_TRIES - tries - 1;
+      var err = new UserError(left > 0
+        ? 'That passcode isn’t right. ' + (left === 1 ? '1 try' : left + ' tries') + ' left before this link locks.'
+        : 'That passcode isn’t right, and this leader link is now locked. Ask the person who runs your sign-up Sheet for a new passcode.', 'passcode_wrong');
+      err.adminId = str(a.admin_id);
+      throw err;
+    }
+  }
+
+  function authenticate(ctx, token, passcode) {
     token = str(token);
     if (token.length < 20) fail(LINK_MSG, 'link');
     var i, troop;
@@ -223,6 +252,7 @@ var Core = (function () {
       if (str(a.token) === token && isActive(a)) {
         troop = byId(ctx, 'troops', a.troop_id);
         if (!troop || !isActive(troop)) fail(LINK_MSG, 'link');
+        if (yes(ctx.settings.leader_passcodes)) checkPasscode(ctx, a, passcode);
         return { role: 'admin', admin: a, troop: troop, troop_id: str(troop.troop_id), who: str(a.admin_id) };
       }
     }
@@ -986,8 +1016,9 @@ var Core = (function () {
     var email = clean(d.contact_email || d.admin_email, 120);
     if (email && !EMAIL_RE.test(email)) fail('That email address doesn’t look right.');
     var troop = insert(ctx, 'troops', { troop_id: env.newId('tr'), label: label, contact_name: clean(d.contact_name || d.admin_name, 80), contact_email: email, active: 'yes' });
-    var admin = insert(ctx, 'admins', { admin_id: env.newId('ld'), troop_id: troop.troop_id, name: clean(d.admin_name, 80) || 'Leader', email: clean(d.admin_email, 120), token: env.newToken(), active: 'yes' });
-    return { troop: troop, admin: admin, mutations: ctx.mutations };
+    var passcode = str(d.passcode) || env.newPasscode();
+    var admin = insert(ctx, 'admins', { admin_id: env.newId('ld'), troop_id: troop.troop_id, name: clean(d.admin_name, 80) || 'Leader', email: clean(d.admin_email, 120), token: env.newToken(), active: 'yes', passcode_hash: hashPasscode(env, passcode), passcode_tries: '0' });
+    return { troop: troop, admin: admin, passcode: passcode, mutations: ctx.mutations };
   }
 
   function addAdmin(db, env, d) {
@@ -996,8 +1027,35 @@ var Core = (function () {
     if (!troop) fail('No troop by that name. Check the Troops tab for the exact name.');
     var name = clean(d.name, 80);
     if (!name) fail('Add the leader’s name.');
-    var admin = insert(ctx, 'admins', { admin_id: env.newId('ld'), troop_id: troop.troop_id, name: name, email: clean(d.email, 120), token: env.newToken(), active: 'yes' });
-    return { troop: troop, admin: admin, mutations: ctx.mutations };
+    var passcode = str(d.passcode) || env.newPasscode();
+    var admin = insert(ctx, 'admins', { admin_id: env.newId('ld'), troop_id: troop.troop_id, name: name, email: clean(d.email, 120), token: env.newToken(), active: 'yes', passcode_hash: hashPasscode(env, passcode), passcode_tries: '0' });
+    return { troop: troop, admin: admin, passcode: passcode, mutations: ctx.mutations };
+  }
+
+  // Makes a new passcode for a leader (by troop name and leader name), which also unlocks a locked link.
+  function newLeaderPasscode(db, env, d) {
+    var ctx = makeCtx(db, env);
+    var troop = ctx.db.troops.filter(function (t) { return str(t.label).toLowerCase() === str(d.troop_label).toLowerCase(); })[0];
+    if (!troop) fail('No troop by that name. Check the Troops tab for the exact name.');
+    var name = str(d.name).toLowerCase();
+    var matches = ctx.db.admins.filter(function (a) { return str(a.troop_id) === str(troop.troop_id) && str(a.name).toLowerCase() === name; });
+    var admin = matches.filter(isActive)[0] || matches[0];
+    if (!admin) fail('No leader by that name in ' + str(troop.label) + '. Check the Leaders tab for the exact name.');
+    var passcode = str(d.passcode) || env.newPasscode();
+    update(ctx, 'admins', admin, { passcode_hash: hashPasscode(env, passcode), passcode_tries: '0' });
+    insert(ctx, 'log', { log_id: env.newId('lg'), at: ctx.now, who: 'sheet owner', action: 'leader.passcode', details: 'leader ' + str(admin.admin_id) });
+    return { troop: troop, admin: admin, passcode: passcode, mutations: ctx.mutations };
+  }
+
+  // Counts one wrong passcode for a leader. Called with fresh data, under the lock.
+  function passcodeFailed(db, env, adminId) {
+    var ctx = makeCtx(db, env);
+    var admin = byId(ctx, 'admins', adminId);
+    if (!admin) return { mutations: [] };
+    var tries = int(admin.passcode_tries, 0) + 1;
+    update(ctx, 'admins', admin, { passcode_tries: String(tries) });
+    insert(ctx, 'log', { log_id: env.newId('lg'), at: ctx.now, who: 'unknown', action: tries >= PASSCODE_TRIES ? 'leader.locked' : 'leader.passcode_wrong', details: 'leader ' + str(adminId) + ', try ' + tries });
+    return { mutations: ctx.mutations };
   }
 
   // ---------- the API ----------
@@ -1028,12 +1086,12 @@ var Core = (function () {
       var ctx = makeCtx(db, env);
       var spec = ACTIONS[str(req.action)];
       if (!spec) fail('Unknown request.');
-      var viewer = authenticate(ctx, req.token);
+      var viewer = authenticate(ctx, req.token, req.passcode);
       if (spec.admin && viewer.role !== 'admin') fail('Only troop leaders can do that.');
       var data = spec.fn(ctx, viewer, req.data || {});
       return { ok: true, data: data, mutations: ctx.mutations, emails: ctx.emails };
     } catch (e) {
-      if (e && e.isUserError) return { ok: false, error: e.message, code: e.code, mutations: [], emails: [] };
+      if (e && e.isUserError) return { ok: false, error: e.message, code: e.code, mutations: [], emails: [], failed_admin: e.adminId || '' };
       throw e;
     }
   }
@@ -1041,7 +1099,7 @@ var Core = (function () {
   return {
     TABLES: TABLES, DEFAULT_SETTINGS: DEFAULT_SETTINGS, GRADE_LEVELS: GRADE_LEVELS, SOURCES: SOURCES,
     respond: respond, isWrite: isWrite, emptyDb: emptyDb, missingSettings: missingSettings,
-    addTroop: addTroop, addAdmin: addAdmin, settingsMap: settingsMap, linkFor: linkFor, dailyReminders: dailyReminders, PREFS: PREFS,
+    addTroop: addTroop, addAdmin: addAdmin, newLeaderPasscode: newLeaderPasscode, passcodeFailed: passcodeFailed, PASSCODE_TRIES: PASSCODE_TRIES, settingsMap: settingsMap, linkFor: linkFor, dailyReminders: dailyReminders, PREFS: PREFS,
     // exposed for tests
     _: { splitShifts: splitShifts, fmtDate: fmtDate, fmtTime: fmtTime, clean: clean, scoutName: scoutName, UserError: UserError }
   };
@@ -1088,6 +1146,7 @@ function doPost(e) {
     // Changes always read the Sheet itself. Reads use the quick copy.
     var db = write ? readDb_() : (cacheRead_() || readDbAndCache_());
     var out = Core.respond(db, req, env_());
+    if (!out.ok && out.code === 'passcode_wrong' && out.failed_admin) recordPasscodeFailure_(out.failed_admin, !!lock);
     if (out.ok && out.mutations.length) {
       if (!write) throw new Error('The read "' + req.action + '" tried to change data.');
       applyMutations_(db, out.mutations);
@@ -1114,6 +1173,7 @@ function onOpen() {
     .addItem('Add a troop', 'menuAddTroop')
     .addItem('Add a leader to a troop', 'menuAddLeader')
     .addItem('Show leader links', 'menuShowLeaderLinks')
+    .addItem('New leader passcode', 'menuNewPasscode')
     .addSeparator()
     .addItem('Turn on daily reminder emails', 'menuRemindersOn')
     .addItem('Turn off daily reminder emails', 'menuRemindersOff')
@@ -1172,8 +1232,7 @@ function menuAddTroop() {
   runOwnerAction_(ui, function (db) {
     return Core.addTroop(db, env_(), { label: label, admin_name: name, admin_email: email, contact_name: name, contact_email: email });
   }, function (out, db) {
-    return label + ' is added.\n\nPrivate leader link for ' + name + ':\n\n' + leaderLink_(db, out.admin.token) +
-      '\n\nSend it to them privately. Anyone with this link can manage ' + label + '\'s booths and families.';
+    return label + ' is added.\n\n' + leaderCard_(db, name, out);
   });
 }
 
@@ -1188,7 +1247,22 @@ function menuAddLeader() {
   runOwnerAction_(ui, function (db) {
     return Core.addAdmin(db, env_(), { troop_label: troop, name: name, email: email });
   }, function (out, db) {
-    return name + ' can now manage ' + out.troop.label + '.\n\nPrivate leader link:\n\n' + leaderLink_(db, out.admin.token) + '\n\nSend it to them privately.';
+    return name + ' can now manage ' + out.troop.label + '.\n\n' + leaderCard_(db, name, out);
+  });
+}
+
+function menuNewPasscode() {
+  var ui = SpreadsheetApp.getUi();
+  var troop = ask_(ui, 'New leader passcode', 'Troop name exactly as on the Troops tab, for example: Troop 1234');
+  if (troop === null) return;
+  var name = ask_(ui, 'New leader passcode', 'Leader\'s name exactly as on the Leaders tab:');
+  if (name === null) return;
+  runOwnerAction_(ui, function (db) {
+    return Core.newLeaderPasscode(db, env_(), { troop_label: troop, name: name });
+  }, function (out) {
+    return 'New passcode for ' + out.admin.name + ' (' + out.troop.label + '): ' + out.passcode +
+      '\n\nThe old passcode stops working now, and the link is unlocked if it was locked. Their link stays the same. ' +
+      'Give them the new passcode by text, phone or in person.';
   });
 }
 
@@ -1200,7 +1274,9 @@ function menuShowLeaderLinks() {
   var lines = db.admins.filter(function (a) { return String(a.active || 'yes').toLowerCase() !== 'no'; }).map(function (a) {
     return (troops[a.troop_id] || 'Unknown troop') + ', ' + a.name + ':\n' + leaderLink_(db, a.token);
   });
-  ui.alert('Leader links', lines.length ? lines.join('\n\n') : 'No leaders yet. Use Booth sign-up > Add a troop.', ui.ButtonSet.OK);
+  ui.alert('Leader links', lines.length ? lines.join('\n\n') +
+    '\n\nPasscodes aren\'t stored, so they can\'t be shown again. If one is lost, use Booth sign-up > New leader passcode.'
+    : 'No leaders yet. Use Booth sign-up > Add a troop.', ui.ButtonSet.OK);
 }
 
 // ---------- daily reminder emails ----------
@@ -1276,7 +1352,21 @@ function ask_(ui, title, prompt) {
 
 function leaderLink_(db, token) {
   var link = Core.linkFor(Core.settingsMap(db), token);
-  return link || ('(Set site_url on the Settings tab first. Token: ' + token + ')');
+  return link || '(No link yet: put the website address in site_url on the Settings tab, then use Booth sign-up > Show leader links.)';
+}
+
+// What the menu shows after adding a leader: the link, the passcode, and how to send them.
+function leaderCard_(db, name, out) {
+  return 'Private leader link for ' + name + ':\n\n' + leaderLink_(db, out.admin.token) +
+    '\n\nLeader passcode: ' + out.passcode +
+    '\n\nSend the link and the passcode separately, for example the link by email and the passcode by text or in person. ' +
+    'The page asks for the passcode once on each phone or computer. Write it down now: it isn\'t stored, so it can\'t be shown again ' +
+    '(Booth sign-up > New leader passcode makes a new one).\n\n' + keyNote_(out.troop.label);
+}
+
+function keyNote_(label) {
+  return 'Together, the link and passcode open ' + label + '\'s leader pages, including families\' contact details. ' +
+    'If the passcode is shared by mistake, make a new one. If the link is, set active to no for that leader on the Leaders tab, then add them again.';
 }
 
 function toast_(msg) {
@@ -1355,6 +1445,28 @@ function cacheClear_() {
     if (head) cache.removeAll(cacheParts_(head));
   } catch (err) {
     console.warn('Could not clear the quick copy: ' + err);
+  }
+}
+
+// Counts a wrong leader passcode. Reads the Sheet fresh, because the check that
+// failed may have run on the quick copy. After PASSCODE_TRIES wrong tries the
+// link locks until the owner makes a new passcode.
+function recordPasscodeFailure_(adminId, haveLock) {
+  var lock = haveLock ? null : LockService.getScriptLock();
+  if (lock && !lock.tryLock(10000)) return;
+  try {
+    var db = readDb_();
+    var out = Core.passcodeFailed(db, env_(), adminId);
+    if (out.mutations.length) {
+      applyMutations_(db, out.mutations);
+      SpreadsheetApp.flush();
+      cacheWrite_(db);
+    }
+  } catch (err) {
+    console.error('Could not count a wrong passcode: ' + err);
+    cacheClear_();
+  } finally {
+    if (lock) lock.releaseLock();
   }
 }
 
@@ -1440,7 +1552,20 @@ function applyMutations_(db, mutations) {
     var t = Core.TABLES[table];
     var sh = ss.getSheetByName(t.sheet);
     if (!sh) throw new Error('Missing tab "' + t.sheet + '". Run Booth sign-up > Set up or repair the sheet.');
-    var header = (db._headers && db._headers[table] && db._headers[table].length) ? db._headers[table] : headerOf_(sh);
+    var header = ((db._headers && db._headers[table] && db._headers[table].length) ? db._headers[table] : headerOf_(sh)).slice();
+    // A newer version of the code may add columns. Add any that are missing,
+    // so an update works without running setup first.
+    byTable[table].forEach(function (m) {
+      t.cols.forEach(function (c) {
+        if (m.row && m.row[c] !== undefined && header.indexOf(c) < 0) {
+          header.push(c);
+          if (header.length > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), header.length - sh.getMaxColumns());
+          sh.getRange(1, header.length).setValue(c).setFontWeight('bold');
+          if (sh.getMaxRows() > 1) sh.getRange(2, header.length, sh.getMaxRows() - 1, 1).setNumberFormat('@');
+        }
+      });
+    });
+    if (db._headers) db._headers[table] = header;
     var idCol = t.cols[0];
     var inserts = [], updates = {};
     byTable[table].forEach(function (m) {
@@ -1484,8 +1609,21 @@ function env_() {
   return {
     nowIn: function (tz) { return Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'HH:mm"); },
     newId: function (prefix) { return prefix + '_' + Utilities.getUuid().replace(/-/g, '').slice(0, 12); },
-    newToken: function () { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); }
+    newToken: function () { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); },
+    newPasscode: function () { return newPasscode_(); },
+    hash: function (text) { return sha256Hex_(text); }
   };
+}
+
+// Six random digits, from the random part of a UUID (48 bits, so the remainder is near even).
+function newPasscode_() {
+  var n = parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 12), 16) % 1000000;
+  return ('00000' + n).slice(-6);
+}
+
+function sha256Hex_(text) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
 }
 
 function sendEmails_(emails) {

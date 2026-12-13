@@ -20,7 +20,8 @@ Best for a troop that does joint booths with a troop already in it.
    clear contact details after the season.
 2. In the Sheet: **Booth sign-up > Add a troop**. Use their troop name and their
    troop cookie coordinator's name and email.
-3. Send the leader link to that coordinator privately. They add their own
+3. Send the leader link and the leader passcode to that coordinator privately,
+   by different routes (the link by email, the passcode by text). They add their own
    families and send their own family links. You never need to touch their
    families.
 4. For a joint booth, the troop that has the booth adds it and ticks the other

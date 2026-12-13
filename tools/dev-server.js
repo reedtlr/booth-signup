@@ -7,6 +7,10 @@
 // Data lives in local/ (ignored by git). Emails are written to local/outbox.txt
 // instead of being sent. Set BOOTH_NOW=2027-01-30T09:00 to pretend it is a
 // different time.
+//
+// Options for a second copy (for example to take screenshots), so it never
+// touches the main demo data:
+//   --port=8793   --now=2027-01-27T09:00   --data=local/screens
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -17,15 +21,17 @@ const { seed } = require('./seed.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const SITE = path.join(ROOT, 'site');
-const LOCAL = path.join(ROOT, 'local');
+// --name=value from the command line, or '' when not given.
+const option = (name) => { const a = process.argv.find((x) => x.startsWith('--' + name + '=')); return a ? a.slice(name.length + 3) : ''; };
+const LOCAL = option('data') ? path.resolve(ROOT, option('data')) : path.join(ROOT, 'local');
 const DB_FILE = path.join(LOCAL, 'db.json');
 const LINKS_FILE = path.join(LOCAL, 'links.json');
 const OUTBOX = path.join(LOCAL, 'outbox.txt');
-const PORT = Number(process.env.PORT) || 8790;
+const PORT = Number(option('port') || process.env.PORT) || 8790;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
 
 function nowIn(tz) {
-  if (process.env.BOOTH_NOW) return process.env.BOOTH_NOW;
+  if (option('now') || process.env.BOOTH_NOW) return option('now') || process.env.BOOTH_NOW;
   const parts = {};
   new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .formatToParts(new Date()).forEach((p) => { parts[p.type] = p.value; });
@@ -34,7 +40,9 @@ function nowIn(tz) {
 const env = {
   nowIn,
   newId: (prefix) => prefix + '_' + crypto.randomBytes(6).toString('hex'),
-  newToken: () => crypto.randomBytes(32).toString('hex')
+  newToken: () => crypto.randomBytes(32).toString('hex'),
+  newPasscode: () => String(crypto.randomInt(0, 1000000)).padStart(6, '0'),
+  hash: (text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex')
 };
 
 fs.mkdirSync(LOCAL, { recursive: true });
@@ -72,6 +80,11 @@ function handleApi(req, res) {
     }
     if (out.ok && out.mutations.length) {
       db = copy;
+      fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 1));
+    }
+    // Count a wrong leader passcode, as the Google side does.
+    if (!out.ok && out.code === 'passcode_wrong' && out.failed_admin) {
+      Core.passcodeFailed(db, env, out.failed_admin);
       fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 1));
     }
     if (out.ok && out.emails.length) {
