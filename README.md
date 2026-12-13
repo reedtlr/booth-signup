@@ -11,6 +11,14 @@ booth**: each troop gets its own scout and adult spots on every shift.
 A volunteer parent project. Not an official Girl Scouts product, and not
 affiliated with or endorsed by Girl Scouts or any council.
 
+## See the demo (no setup at all)
+
+Open the site with `#demo` on the end of its address, for example
+https://reedtlr.github.io/booth-signup/#demo. It runs the real rules on two
+made-up troops and a few made-up families, inside the browser. Nothing goes to
+Google, no email or text is sent, and no real family is in it. Changes stay on
+that phone or computer until "Start the demo over".
+
 ## Try it now (2 minutes, no Google account)
 
 Needs [Node.js](https://nodejs.org) 18 or newer.

@@ -27,6 +27,10 @@ jobs:
       - name: Run tests
         run: node --test
 
+      # The demo (#demo) runs the same rules and made-up families in the browser.
+      - name: Copy the demo's files into the site
+        run: mkdir -p site/demo && cp backend/core.js tools/seed.js site/demo/ && ls site/demo
+
       # Browsers keep the site's files for up to 10 minutes. Adding this commit's id
       # to the file names in index.html makes phones fetch new code right after an update.
       - name: Stamp this version on the page's files

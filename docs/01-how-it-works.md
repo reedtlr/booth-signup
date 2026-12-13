@@ -99,12 +99,21 @@ Google sends emails from the Google account that owns the Sheet, with the
 troop contact as the reply-to address. A free Google account can email about
 100 recipients a day, plenty for a troop or two.
 
+## The demo
+
+Add `#demo` to the site's address to try everything with two made-up troops
+(1111 and 2222) that share booths, and a few made-up families. It runs the same
+rules as the real sign-up, inside the browser: nothing goes to Google, no email
+or text is sent, and changes stay on that device until "Start the demo over".
+It is the easiest thing to send a leader who is curious.
+
 ## Privacy
 
 * Scouts: first name, last initial and grade level only. Never a last name,
   age or school.
 * Everything is behind private links. Nothing is on a public page, there are
-  no ads, no analytics, and the page loads nothing from other sites.
+  no ads, no analytics, and the page loads nothing from other sites. The one
+  page anyone can open is the demo, and everything in it is made up.
 * Families never see another family's email or phone. Leaders see adult phone
   numbers on rosters for their booths.
 * The data lives in one Google Sheet in the owner's Google account. Share the

@@ -1,5 +1,7 @@
 # Local test data and captured emails (fake, but never published)
 local/
+# The deploy copies backend/core.js and tools/seed.js here for the demo
+site/demo/
 node_modules/
 *.log
 .DS_Store

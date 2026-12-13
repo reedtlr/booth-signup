@@ -1,6 +1,8 @@
 # Add another troop, or give a troop its own copy
 
-There are two ways for another troop to use the sign-up.
+There are two ways for another troop to use the sign-up. Before either, send
+their leaders the demo: the site's address with `#demo` on the end. They can
+try it as a leader and as a family, with made-up troops, and no setup.
 
 | | Join the shared sign-up | Run its own copy |
 | --- | --- | --- |

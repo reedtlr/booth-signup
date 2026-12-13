@@ -28,6 +28,9 @@ const DB_FILE = path.join(LOCAL, 'db.json');
 const LINKS_FILE = path.join(LOCAL, 'links.json');
 const OUTBOX = path.join(LOCAL, 'outbox.txt');
 const PORT = Number(option('port') || process.env.PORT) || 8790;
+// The demo (#demo) runs these two files in the browser. The deploy copies them
+// into site/demo/; here they are served from where they live.
+const DEMO_FILES = { '/demo/core.js': path.join(ROOT, 'backend', 'core.js'), '/demo/seed.js': path.join(ROOT, 'tools', 'seed.js') };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
 
 function nowIn(tz) {
@@ -103,6 +106,7 @@ const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, TYPES['.txt'], 'Method not allowed');
   if (url.pathname === '/config.js') return send(res, 200, TYPES['.js'], "window.BOOTH_CONFIG = { apiUrl: '/api', dev: true };\n");
   if (url.pathname === '/dev/links') return send(res, 200, TYPES['.json'], fs.existsSync(LINKS_FILE) ? fs.readFileSync(LINKS_FILE) : '[]');
+  if (DEMO_FILES[url.pathname]) return send(res, 200, TYPES['.js'], fs.readFileSync(DEMO_FILES[url.pathname]));
   if (url.pathname === '/dev/outbox') return send(res, 200, TYPES['.txt'], fs.existsSync(OUTBOX) ? fs.readFileSync(OUTBOX) : '');
   const rel = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
   const file = path.resolve(SITE, '.' + rel);
