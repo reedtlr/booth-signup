@@ -42,7 +42,7 @@
     const fam = (token, f) => call(db, env, token, 'admin.family.save', f);
     const rivera = fam(A, { contact_name: 'Sam Rivera', email: 'rivera.family@example.com', phone: '555-0101',
       scouts: [{ first_name: 'Maya', last_initial: 'R', grade_level: 'Brownie' }],
-      adults: [{ first_name: 'Sam', last_name: 'Rivera', phone: '555-0101' }, { first_name: 'Alex', last_name: 'Rivera', phone: '555-0102' }] });
+      adults: [{ first_name: 'Sam', last_name: 'Rivera', phone: '555-0101' }, { first_name: 'Alex', last_name: 'Rivera', phone: '555-0102', email: 'alex.rivera@example.com', notify_all: false }] });
     const tran = fam(A, { contact_name: 'Kim Tran', email: 'tran.family@example.com',
       scouts: [{ first_name: 'Ella', last_initial: 'T', grade_level: 'Brownie' }],
       adults: [{ first_name: 'Kim', last_name: 'Tran', phone: '555-0103' }] });

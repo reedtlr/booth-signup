@@ -547,3 +547,32 @@ test('the real passcode maker and hash', () => {
   assert.equal(t.g.sha256Hex_('abc'), crypto.createHash('sha256').update('abc').digest('hex'));
   assert.equal(t.g.sha256Hex_('é'), crypto.createHash('sha256').update('é', 'utf8').digest('hex'));
 });
+
+test('family-added adults: an older Sheet gets the notify_all column on the first save', () => {
+  const t = makeGoogle();
+  t.g.setup();
+  t.ui.answers.push('Troop 1111', 'Sam Rivera', 'tcc@example.com');
+  t.g.menuAddTroop();
+  const token = rowsAsObjects(t.sheet('Leaders'))[0].token;
+  const fam = t.post({ action: 'admin.family.save', token, data: { contact_name: 'Kim Tran', email: 'tran@example.com', scouts: [{ first_name: 'Ella', last_initial: 'T' }], adults: [{ first_name: 'Kim', last_name: 'Tran' }] } });
+  assert.equal(fam.ok, true, fam.error);
+  // Make the Adults tab look like it did before this column existed.
+  const sh = t.sheet('Adults');
+  const c = sh.rows()[0].indexOf('notify_all') + 1;
+  assert.ok(c > 0);
+  for (let r = 1; r <= sh.getLastRow(); r++) sh.cells.delete(r + ':' + c);
+  t.g.cacheClear_();
+  assert.ok(!sh.rows()[0].includes('notify_all'));
+
+  const sentBefore = t.sent.length;
+  const add = t.post({ action: 'family.adult.save', token: fam.data.token, data: { first_name: 'Dana', last_name: 'Tran', email: 'dana@example.com', notify_all: true } });
+  assert.equal(add.ok, true, add.error);
+  assert.ok(sh.rows()[0].includes('notify_all'), 'the column is added back');
+  const dana = rowsAsObjects(sh).find((a) => a.first_name === 'Dana');
+  assert.equal(dana.notify_all, 'yes');
+  assert.equal(dana.email, 'dana@example.com');
+  assert.equal(t.sent.length, sentBefore + 1, 'the troop contact got one email');
+  assert.match(t.sent[t.sent.length - 1].subject, /^Adult added: Dana Tran/);
+  const board = t.post({ action: 'board', token: fam.data.token }).data;
+  assert.equal(board.me.adults.find((a) => a.first_name === 'Dana').notify_all, true, 'read back from the Sheet');
+});

@@ -58,7 +58,10 @@ test('family board never carries other families’ contact details or tokens', (
   const t = fresh();
   const b = t.ok(t.familyToken(t.ids.A_ID, 'Kim Tran'), 'board');
   assert.equal(b.me.email, 'tran.family@example.com', 'a family sees its own email, to change it');
-  const text = JSON.stringify(Object.assign({}, b, { me: Object.assign({}, b.me, { email: '', phone: '' }) }));
+  const own = t.adultsOf(t.hhId(t.ids.A_ID, 'Kim Tran'));
+  assert.deepEqual(b.me.adults.map((a) => a.id), own, 'a family sees only its own adults, in full');
+  assert.equal(b.me.adults[0].phone, '555-0103');
+  const text = JSON.stringify(Object.assign({}, b, { me: Object.assign({}, b.me, { email: '', phone: '', adults: [] }) }));
   assert.ok(!/@example\.com/.test(text.replace(/tcc\.1111@example\.com/, '')), 'only the troop contact email may appear');
   assert.ok(!/555-0/.test(text), 'no phone numbers');
   t.db.households.forEach((h) => assert.ok(!text.includes(h.token), 'no family tokens'));
@@ -444,4 +447,109 @@ test('leader passcodes can be turned off', () => {
   const { db, ids, call } = fresh();
   db.settings.find((r) => r.key === 'leader_passcodes').value = 'no';
   assert.equal(call(ids.A, 'board', {}, '').ok, true);
+});
+
+function setSetting(t, key, value) {
+  const row = t.db.settings.find((r) => r.key === key);
+  if (row) row.value = value; else t.db.settings.push({ key, value, note: '' });
+}
+
+test('families add, change and remove their own adults, but never scouts', () => {
+  const t = fresh();
+  const tran = t.familyToken(t.ids.A_ID, 'Kim Tran'), hid = t.hhId(t.ids.A_ID, 'Kim Tran');
+  assert.equal(t.ok(tran, 'board').settings.families_edit_adults, true);
+
+  const add = t.call(tran, 'family.adult.save', { first_name: 'Dana', last_name: 'Tran', phone: '555-0109', email: 'dana@example.com', notify_all: false });
+  assert.equal(add.ok, true, add.error);
+  const dana = add.data.me.adults.find((a) => a.first_name === 'Dana');
+  assert.deepEqual([dana.last_name, dana.email, dana.phone, dana.notify_all], ['Tran', 'dana@example.com', '555-0109', false]);
+  assert.equal(add.emails.length, 1, 'the troop contact hears about a new adult');
+  const note = add.emails[0];
+  assert.equal(note.to, 'tcc.1111@example.com');
+  assert.equal(note.subject, 'Adult added: Dana Tran (Kim Tran’s family)');
+  assert.match(note.body, /Booth Guide for Girls and Caregivers/);
+  assert.ok(!/[\u2013\u2014]/.test(note.body + note.subject), 'no en or em dashes');
+
+  const edit = t.call(tran, 'family.adult.save', { adult_id: dana.id, first_name: 'Dana', last_name: 'Tran-Lopez', phone: '', email: 'dana@example.com', notify_all: true });
+  assert.equal(edit.ok, true, edit.error);
+  assert.equal(edit.emails.length, 0, 'edits do not email the leader');
+  assert.equal(t.db.adults.find((a) => a.adult_id === dana.id).notify_all, 'yes');
+
+  assert.match(t.call(tran, 'family.adult.save', { first_name: 'dana', last_name: 'tran-lopez' }).error, /already on your family’s list/);
+  assert.match(t.call(tran, 'family.adult.save', { first_name: 'Rosa', last_name: '' }).error, /first and last name/);
+  assert.match(t.call(tran, 'family.adult.save', { first_name: 'Rosa', last_name: 'Diaz', email: 'not-an-email' }).error, /doesn’t look right/);
+
+  const riveraAdult = t.adultsOf(t.hhId(t.ids.A_ID, 'Sam Rivera'))[0];
+  const before = JSON.stringify(t.db.adults.find((a) => a.adult_id === riveraAdult));
+  assert.match(t.call(tran, 'family.adult.save', { adult_id: riveraAdult, first_name: 'X', last_name: 'Y' }).error, /isn’t on your family’s list/);
+  assert.equal(t.call(tran, 'family.adult.remove', { adult_id: riveraAdult }).ok, false);
+  assert.equal(JSON.stringify(t.db.adults.find((a) => a.adult_id === riveraAdult)), before, 'another family’s adult is untouched');
+
+  const kim = t.adultsOf(hid)[0];
+  assert.match(t.call(tran, 'family.adult.remove', { adult_id: kim }).error, /Kim T\. is signed up for a shift on .+\. Drop that shift first\./);
+  const removed = t.call(tran, 'family.adult.remove', { adult_id: dana.id });
+  assert.equal(removed.ok, true, removed.error);
+  assert.deepEqual(removed.data.me.adults.map((a) => a.id), [kim]);
+  assert.equal(t.db.adults.find((a) => a.adult_id === dana.id).active, 'no', 'kept in the Sheet, marked inactive');
+
+  assert.equal(t.call(tran, 'family.scout.save', { first_name: 'Lily' }).ok, false, 'there is no way for a family to add a scout');
+  assert.equal(t.call(tran, 'admin.family.save', { household_id: hid, contact_name: 'Kim Tran', scouts: [{ first_name: 'Lily' }] }).ok, false);
+  assert.match(t.call(t.ids.A, 'family.adult.save', { first_name: 'Dana', last_name: 'Tran' }).error, /Families page/, 'leaders use the Families page');
+
+  setSetting(t, 'families_edit_adults', 'no');
+  assert.equal(t.ok(tran, 'board').settings.families_edit_adults, false);
+  assert.match(t.call(tran, 'family.adult.save', { first_name: 'Rosa', last_name: 'Diaz' }).error, /contact Alex Morgan/);
+  setSetting(t, 'families_edit_adults', 'yes');
+  setSetting(t, 'email_leaders_on_new_adult', 'no');
+  assert.equal(t.call(tran, 'family.adult.save', { first_name: 'Rosa', last_name: 'Diaz' }).emails.length, 0);
+});
+
+test('emails reach each adult who asked: every family shift, or only their own', () => {
+  const t = fresh();
+  const rv = t.familyToken(t.ids.A_ID, 'Sam Rivera'), hid = t.hhId(t.ids.A_ID, 'Sam Rivera');
+  const add = (a) => { const out = t.call(rv, 'family.adult.save', a); assert.equal(out.ok, true, out.error); return out.data.me.adults.find((x) => x.first_name === a.first_name && x.last_name === a.last_name).id; };
+  const rosa = add({ first_name: 'Rosa', last_name: 'Diaz', email: 'rosa@example.com', notify_all: false });
+  add({ first_name: 'Lou', last_name: 'Diaz', email: 'lou@example.com', notify_all: true });
+  const alexId = t.adultsOf(hid)[1];
+  add({ adult_id: alexId, first_name: 'Alex', last_name: 'Rivera', email: 'RIVERA.FAMILY@example.com', notify_all: true });
+
+  const board = t.ok(rv, 'board');
+  const hw = findBooth(board, 'Sample Hardware'), grocery = findBooth(board, 'Sample Grocery');
+  const maya = t.scoutsOf(hid)[0];
+  const withRosa = t.call(rv, 'signup', { shift_id: hw.shifts[1].shift_id, scout_ids: [maya], adult_ids: [rosa] });
+  assert.equal(withRosa.ok, true, withRosa.error);
+  assert.deepEqual(withRosa.emails.map((m) => m.to).sort(), ['lou@example.com', 'rivera.family@example.com', 'rosa@example.com'],
+    'the family, the adult who wants everything, and Rosa for her own shift; the shared address only once');
+  assert.ok(withRosa.emails.every((m) => m.body === withRosa.emails[0].body), 'everyone gets the same email, one each');
+
+  const alexOnly = t.call(rv, 'signup', { shift_id: grocery.shifts[1].shift_id, adult_ids: [alexId] });
+  assert.equal(alexOnly.ok, true, alexOnly.error);
+  assert.deepEqual(alexOnly.emails.map((m) => m.to).sort(), ['lou@example.com', 'rivera.family@example.com'], 'Rosa is not on this shift, so she hears nothing');
+
+  t.env.now = addDaysStr(grocery.date, -1) + 'T17:00';
+  const reminders = Core.dailyReminders(t.db, t.env).emails;
+  assert.ok(reminders.length > 0);
+  assert.ok(!reminders.some((m) => m.to === 'rosa@example.com'), 'no reminders to Rosa for shifts that are not hers');
+  assert.ok(reminders.some((m) => m.to === 'lou@example.com'));
+
+  t.env.now = board.now;
+  const cancelled = t.call(t.ids.A, 'admin.booth.cancel', { booth_id: hw.booth_id });
+  assert.equal(cancelled.ok, true, cancelled.error);
+  const to = cancelled.emails.filter((m) => /^Booth cancelled: /.test(m.subject)).map((m) => m.to);
+  assert.ok(to.includes('rosa@example.com') && to.includes('lou@example.com') && to.includes('rivera.family@example.com'));
+  assert.equal(to.filter((x) => /rivera\.family/i.test(x)).length, 1);
+});
+
+test('a family with no family email is still reached through an adult’s email', () => {
+  const t = fresh();
+  const tranHh = t.db.households.find((h) => h.contact_name === 'Kim Tran');
+  tranHh.email = '';
+  const kim = t.adultsOf(tranHh.household_id)[0];
+  t.ok(t.familyToken(t.ids.A_ID, 'Kim Tran'), 'family.adult.save', { adult_id: kim, first_name: 'Kim', last_name: 'Tran', email: 'kim@example.com', notify_all: false });
+  const hw = findBooth(t.ok(t.ids.A, 'board'), 'Sample Hardware');
+  const preview = t.ok(t.ids.A, 'admin.booth.cancel.preview', { booth_id: hw.booth_id });
+  const row = preview.mine.find((m) => m.contact_name === 'Kim Tran');
+  assert.equal(row.email, true, 'Kim is on the booth and has an email');
+  const out = t.ok(t.ids.A, 'admin.booth.cancel', { booth_id: hw.booth_id });
+  assert.equal(out.no_email.length, 0);
 });

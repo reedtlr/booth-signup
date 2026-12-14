@@ -25,7 +25,7 @@ var Core = (function () {
     admins: { sheet: 'Leaders', cols: ['admin_id', 'troop_id', 'name', 'email', 'token', 'active', 'passcode_hash', 'passcode_tries'] },
     households: { sheet: 'Families', cols: ['household_id', 'troop_id', 'contact_name', 'email', 'phone', 'token', 'active', 'created_at'] },
     scouts: { sheet: 'Scouts', cols: ['scout_id', 'household_id', 'troop_id', 'first_name', 'last_initial', 'grade_level', 'active'] },
-    adults: { sheet: 'Adults', cols: ['adult_id', 'household_id', 'troop_id', 'first_name', 'last_name', 'email', 'phone', 'active'] },
+    adults: { sheet: 'Adults', cols: ['adult_id', 'household_id', 'troop_id', 'first_name', 'last_name', 'email', 'phone', 'active', 'notify_all'] },
     booths: { sheet: 'Booths', cols: ['booth_id', 'host_troop_id', 'partner_troop_ids', 'place_name', 'address', 'date', 'start', 'end', 'shift_minutes', 'source', 'status', 'notes', 'created_at', 'updated_at'] },
     shifts: { sheet: 'Shifts', cols: ['shift_id', 'booth_id', 'start', 'end', 'status'] },
     needs: { sheet: 'Needs', cols: ['need_id', 'shift_id', 'troop_id', 'scouts_max', 'adults_min', 'adults_max'] },
@@ -50,7 +50,9 @@ var Core = (function () {
     ['require_family_adult', 'no', 'yes: a family signing up a scout must also sign up one of its own adults on that shift.'],
     ['email_confirmations', 'yes', 'yes: email families when they sign up. Cancelling a booth always emails the families signed up for it.'],
     ['email_leaders_on_drop', 'yes', 'yes: email the troop contact when a family drops a shift.'],
-    ['email_reminders', 'yes', 'yes: email families who chose email a reminder before their shift. Turn it on with Booth sign-up > Turn on daily reminders.'],
+    ['email_reminders', 'yes', 'yes: email families a reminder before their shift. Turn it on with Booth sign-up > Turn on daily reminders.'],
+    ['families_edit_adults', 'yes', 'yes: families can add, change and remove their own adults from their page. Scouts are always added by leaders.'],
+    ['email_leaders_on_new_adult', 'yes', 'yes: email the troop contact when a family adds an adult.'],
     ['reminder_days_before', '1', 'How many days before a shift the reminder email goes out.'],
     ['reminder_hour', '17', 'Hour of the day (0 to 23) the daily reminder emails go out. Run Turn on daily reminders again after changing it.'],
     ['days_ahead_admin', '14', 'How many days ahead the leader Coverage page shows.'],
@@ -162,6 +164,29 @@ var Core = (function () {
   // Families hear from the sign-up by email only. A family with no email
   // address gets nothing, so leaders see that on the Families page.
   function hasEmail(hh) { return !!hh && EMAIL_RE.test(str(hh.email)); }
+
+  // Who gets an email about some of a family's shifts: the family email, each
+  // adult who asked for all of the family's shifts, and each adult who asked
+  // for only their own when one of those shifts is theirs (adultIds). Each
+  // address once, even if two people share it.
+  function familyInbox(ctx, hh, adultIds) {
+    var out = [], seen = {}, theirs = {};
+    if (!hh) return out;
+    arr(adultIds).forEach(function (id) { theirs[str(id)] = 1; });
+    function add(email) {
+      var e = str(email), k = e.toLowerCase();
+      if (EMAIL_RE.test(e) && !seen[k]) { seen[k] = 1; out.push(e); }
+    }
+    add(hh.email);
+    ctx.db.adults.forEach(function (a) {
+      if (str(a.household_id) !== str(hh.household_id) || !isActive(a)) return;
+      if (yes(a.notify_all) || theirs[str(a.adult_id)]) add(a.email);
+    });
+    return out;
+  }
+  function adultIdsOf(signups) { return signups.filter(function (su) { return su.person_type === 'adult'; }).map(function (su) { return str(su.person_id); }); }
+  // A family on a booth that someone will hear from by email.
+  function reachable(ctx, x) { return familyInbox(ctx, x.hh, adultIdsOf(x.signups)).length > 0; }
 
   // ---------- db and context ----------
 
@@ -423,14 +448,19 @@ var Core = (function () {
       me: {
         household_id: hid,
         contact_name: str(hh.contact_name),
-        emailed: yes(ctx.settings.email_confirmations) && hasEmail(hh),
+        emailed: yes(ctx.settings.email_confirmations) && familyInbox(ctx, hh, []).length > 0,
         email: str(hh.email), phone: str(hh.phone),
         scouts: ctx.db.scouts.filter(function (s) { return str(s.household_id) === hid && isActive(s); })
           .map(function (s) { return { id: str(s.scout_id), name: scoutName(s) }; }),
+        // The family's own adults, in full, so they can fix names and emails.
         adults: ctx.db.adults.filter(function (a) { return str(a.household_id) === hid && isActive(a); })
-          .map(function (a) { return { id: str(a.adult_id), name: adultShort(a) }; })
+          .map(function (a) {
+            return { id: str(a.adult_id), name: adultShort(a), first_name: str(a.first_name), last_name: str(a.last_name),
+              email: str(a.email), phone: str(a.phone), notify_all: yes(a.notify_all) };
+          })
       },
-      settings: { drop_cutoff_hours: int(ctx.settings.drop_cutoff_hours, 24), timezone: str(ctx.settings.timezone) },
+      settings: { drop_cutoff_hours: int(ctx.settings.drop_cutoff_hours, 24), timezone: str(ctx.settings.timezone),
+        families_edit_adults: yes(ctx.settings.families_edit_adults) },
       booths: visibleBooths(ctx, viewer, {}).map(function (b) { return boothView(ctx, viewer, b); })
     };
   }
@@ -448,7 +478,7 @@ var Core = (function () {
         default_adults_min: int(s.default_adults_min, 2), default_adults_max: int(s.default_adults_max, 2),
         days_ahead_admin: int(s.days_ahead_admin, 14), drop_cutoff_hours: int(s.drop_cutoff_hours, 24),
         site_url: str(s.site_url), api_id: str(s.api_id),
-        timezone: str(s.timezone)
+        timezone: str(s.timezone), families_edit_adults: yes(s.families_edit_adults)
       },
       troops: ctx.db.troops.filter(isActive).map(function (t) { return { troop_id: str(t.troop_id), label: str(t.label) }; }),
       people: {
@@ -712,8 +742,9 @@ var Core = (function () {
     var reach = cancelReach(ctx, booth), mine = [], partners = {};
     reach.forEach(function (x) {
       var t = str(x.hh.troop_id);
-      if (t === tid) mine.push({ contact_name: str(x.hh.contact_name), email: hasEmail(x.hh), phone: hasEmail(x.hh) ? '' : reachPhone(ctx, x) });
-      else { partners[t] = partners[t] || { troop: troopLabel(ctx, t), families: 0, emailed: 0 }; partners[t].families++; if (hasEmail(x.hh)) partners[t].emailed++; }
+      var r = reachable(ctx, x);
+      if (t === tid) mine.push({ contact_name: str(x.hh.contact_name), email: r, phone: r ? '' : reachPhone(ctx, x) });
+      else { partners[t] = partners[t] || { troop: troopLabel(ctx, t), families: 0, emailed: 0 }; partners[t].families++; if (r) partners[t].emailed++; }
     });
     var shifts = shiftsOf(ctx, booth.booth_id);
     return {
@@ -721,7 +752,7 @@ var Core = (function () {
       date_text: fmtDate(str(booth.date)),
       time_text: shifts.length ? fmtRange(str(shifts[0].start), str(shifts[shifts.length - 1].end)) : fmtRange(str(booth.start), str(booth.end)),
       families: reach.length,
-      emailed: reach.filter(function (x) { return hasEmail(x.hh); }).length,
+      emailed: reach.filter(function (x) { return reachable(ctx, x); }).length,
       mine: mine,
       partners: Object.keys(partners).map(function (k) { return partners[k]; })
     };
@@ -737,7 +768,7 @@ var Core = (function () {
     logAction(ctx, viewer, 'booth.cancel', 'booth ' + booth.booth_id + ', ' + familiesText(emailed) + ' emailed');
     return {
       ok: true, emailed: emailed,
-      no_email: reach.filter(function (x) { return str(x.hh.troop_id) === viewer.troop_id && !hasEmail(x.hh); })
+      no_email: reach.filter(function (x) { return str(x.hh.troop_id) === viewer.troop_id && !reachable(ctx, x); })
         .map(function (x) { return { contact_name: str(x.hh.contact_name), phone: reachPhone(ctx, x) }; }),
       message: cancelMessage(ctx, viewer, booth, note)
     };
@@ -772,7 +803,7 @@ var Core = (function () {
           return { scout_id: str(s.scout_id), first_name: str(s.first_name), last_initial: str(s.last_initial), grade_level: str(s.grade_level), active: isActive(s) };
         }),
         adults: ctx.db.adults.filter(function (a) { return str(a.household_id) === hid; }).map(function (a) {
-          return { adult_id: str(a.adult_id), first_name: str(a.first_name), last_name: str(a.last_name), email: str(a.email), phone: str(a.phone), active: isActive(a) };
+          return { adult_id: str(a.adult_id), first_name: str(a.first_name), last_name: str(a.last_name), email: str(a.email), phone: str(a.phone), active: isActive(a), notify_all: yes(a.notify_all) };
         })
       };
     });
@@ -807,6 +838,8 @@ var Core = (function () {
         email: clean(a.email, 120), phone: clean(a.phone, 30),
         active: a.active === false || a.active === 'no' ? 'no' : 'yes'
       };
+      // Older pages don't send notify_all; leave the family's choice alone then.
+      if (a.notify_all !== undefined) row.notify_all = a.notify_all === true || yes(a.notify_all) ? 'yes' : 'no';
       if (!row.first_name) fail('Every adult needs a first name.');
       if (row.email && !EMAIL_RE.test(row.email)) fail('The email for ' + row.first_name + ' doesn’t look right.');
       if (row.adult_id) { var ex = byId(ctx, 'adults', row.adult_id); if (!ex || isNew || str(ex.household_id) !== str(hh.household_id)) fail('One of the adults isn’t in this family.'); }
@@ -849,6 +882,61 @@ var Core = (function () {
     return familyBoard(ctx, viewer);
   }
 
+  // ---------- families manage their own adults (never scouts) ----------
+
+  var MAX_FAMILY_ADULTS = 10;
+
+  function checkFamilyEdits(ctx, viewer) {
+    if (viewer.role !== 'family') fail('Leaders change families on the Families page.');
+    if (!yes(ctx.settings.families_edit_adults)) fail('To add or change an adult, contact ' + contactLine(viewer.troop) + '.');
+  }
+  function familyAdult(ctx, viewer, id) {
+    var a = byId(ctx, 'adults', id);
+    if (!a || str(a.household_id) !== str(viewer.household.household_id) || !isActive(a)) fail('That adult isn’t on your family’s list. Reload the page to see the current list.');
+    return a;
+  }
+
+  function actFamilyAdultSave(ctx, viewer, d) {
+    checkFamilyEdits(ctx, viewer);
+    var hh = viewer.household, hid = str(hh.household_id), isNew = !str(d.adult_id);
+    var a = isNew ? null : familyAdult(ctx, viewer, d.adult_id);
+    var row = {
+      first_name: clean(d.first_name, 40), last_name: clean(d.last_name, 60), phone: clean(d.phone, 30), email: clean(d.email, 120),
+      notify_all: d.notify_all === true || yes(d.notify_all) ? 'yes' : 'no'
+    };
+    if (!row.first_name || !row.last_name) fail('Add a first and last name.');
+    if (row.email && !EMAIL_RE.test(row.email)) fail('That email address doesn’t look right.');
+    var mine = ctx.db.adults.filter(function (x) { return str(x.household_id) === hid && isActive(x) && x !== a; });
+    var full = (row.first_name + ' ' + row.last_name).toLowerCase();
+    if (mine.some(function (x) { return adultFull(x).toLowerCase() === full; })) fail(row.first_name + ' ' + row.last_name + ' is already on your family’s list.');
+    if (isNew) {
+      if (mine.length >= MAX_FAMILY_ADULTS) fail('Your family already has ' + MAX_FAMILY_ADULTS + ' adults listed. Remove one first.');
+      a = insert(ctx, 'adults', Object.assign({ adult_id: ctx.env.newId('ad'), household_id: hid, troop_id: str(hh.troop_id), active: 'yes' }, row));
+      queueNewAdultNotice(ctx, viewer, a);
+    } else {
+      update(ctx, 'adults', a, row);
+    }
+    logAction(ctx, viewer, isNew ? 'family.adult.add' : 'family.adult.edit', 'family ' + hid + ', adult ' + str(a.adult_id));
+    return familyBoard(ctx, viewer);
+  }
+
+  // Takes an adult off the family's list. Past sign-ups stay, for the rosters
+  // and totals. Not while they're signed up for a shift that hasn't ended.
+  function actFamilyAdultRemove(ctx, viewer, d) {
+    checkFamilyEdits(ctx, viewer);
+    var a = familyAdult(ctx, viewer, d.adult_id), next = '';
+    ctx.db.signups.forEach(function (su) {
+      if (su.person_type !== 'adult' || str(su.person_id) !== str(a.adult_id) || str(su.status) !== 'signed') return;
+      var sh = byId(ctx, 'shifts', su.shift_id), b = sh && byId(ctx, 'booths', sh.booth_id);
+      if (!sh || !b || str(sh.status) === 'removed' || str(b.status) === 'cancelled' || stamp(str(b.date), str(sh.end)) <= ctx.now) return;
+      if (!next || str(b.date) < next) next = str(b.date);
+    });
+    if (next) fail(adultShort(a) + ' is signed up for a shift on ' + fmtDate(next) + '. Drop that shift first.');
+    update(ctx, 'adults', a, { active: 'no' });
+    logAction(ctx, viewer, 'family.adult.remove', 'family ' + str(a.household_id) + ', adult ' + str(a.adult_id));
+    return familyBoard(ctx, viewer);
+  }
+
   // Sign-ups grouped by family and shift, for confirmed shifts from now
   // through reminder_days_before days ahead.
   function remindersDue(ctx, troopId) {
@@ -883,10 +971,11 @@ var Core = (function () {
       var pending = g.signups.filter(function (su) { return !str(su.reminded_at); });
       if (!pending.length) return;
       var hh = byId(ctx, 'households', g.household_id);
-      if (hh && isActive(hh) && hasEmail(hh)) {
+      var to = hh && isActive(hh) ? familyInbox(ctx, hh, adultIdsOf(g.signups)) : [];
+      if (to.length) {
         var troop = byId(ctx, 'troops', hh.troop_id), b = g.booth, sh = g.shift;
         var when = fmtDate(str(b.date)) + ', ' + fmtRange(str(sh.start), str(sh.end));
-        queueEmail(ctx, troop, str(hh.email), 'Reminder: cookie booth ' + when, [
+        sendEach(ctx, troop, to, 'Reminder: cookie booth ' + when, [
           'A reminder about your cookie booth shift.',
           '',
           'When: ' + when,
@@ -946,6 +1035,9 @@ var Core = (function () {
     });
   }
 
+  // The same email to each address, one at a time, so nobody sees the others.
+  function sendEach(ctx, troop, to, subject, lines) { to.forEach(function (addr) { queueEmail(ctx, troop, addr, subject, lines); }); }
+
   function contactLine(troop) {
     var name = str(troop && troop.contact_name), email = str(troop && troop.contact_email);
     if (!name && !email) return 'your troop cookie coordinator';
@@ -954,15 +1046,18 @@ var Core = (function () {
 
   function queueConfirmations(ctx, booth, shift, people) {
     if (!yes(ctx.settings.email_confirmations)) return;
-    var byHousehold = {};
-    people.forEach(function (p) { (byHousehold[p.household_id] = byHousehold[p.household_id] || []).push(p.name); });
+    var byHousehold = {}, adultsBy = {};
+    people.forEach(function (p) {
+      (byHousehold[p.household_id] = byHousehold[p.household_id] || []).push(p.name);
+      if (p.type === 'adult') (adultsBy[p.household_id] = adultsBy[p.household_id] || []).push(p.id);
+    });
     Object.keys(byHousehold).forEach(function (hid) {
-      var hh = byId(ctx, 'households', hid);
-      if (!hh || !hasEmail(hh)) return;
+      var hh = byId(ctx, 'households', hid), to = familyInbox(ctx, hh, adultsBy[hid]);
+      if (!to.length) return;
       var troop = byId(ctx, 'troops', hh.troop_id), when = fmtDate(str(booth.date)) + ', ' + fmtRange(str(shift.start), str(shift.end));
       var partners = boothTroops(booth).filter(function (id) { return id !== str(hh.troop_id); }).map(function (id) { return troopLabel(ctx, id); });
       var link = siteLink(ctx, str(hh.token));
-      queueEmail(ctx, troop, str(hh.email), 'Booth shift confirmed: ' + when, [
+      sendEach(ctx, troop, to, 'Booth shift confirmed: ' + when, [
         'You\'re signed up for a cookie booth shift.',
         '',
         'When: ' + when,
@@ -989,11 +1084,12 @@ var Core = (function () {
     var from = str(viewer.admin && viewer.admin.name) || str(viewer.troop.label);
     reach.forEach(function (x) {
       var hh = x.hh, troop = byId(ctx, 'troops', hh.troop_id), byShift = {}, order = [];
+      var to = familyInbox(ctx, hh, adultIdsOf(x.signups));
       if (str(hh.troop_id) !== viewer.troop_id) {
         var p = partners[str(hh.troop_id)] = partners[str(hh.troop_id)] || { troop: troop, emailed: 0, missing: [] };
-        if (hasEmail(hh)) p.emailed++; else p.missing.push(str(hh.contact_name) + (reachPhone(ctx, x) ? ' (' + reachPhone(ctx, x) + ')' : ''));
+        if (to.length) p.emailed++; else p.missing.push(str(hh.contact_name) + (reachPhone(ctx, x) ? ' (' + reachPhone(ctx, x) + ')' : ''));
       }
-      if (!hasEmail(hh)) return;
+      if (!to.length) return;
       x.signups.forEach(function (su) {
         var id = str(su.shift_id);
         if (!byShift[id]) { byShift[id] = []; order.push(id); }
@@ -1001,7 +1097,7 @@ var Core = (function () {
       });
       order.sort(function (a, b) { return str(x.shifts[a].start) < str(x.shifts[b].start) ? -1 : 1; });
       var link = siteLink(ctx, str(hh.token));
-      queueEmail(ctx, troop, str(hh.email), 'Booth cancelled: ' + where, [
+      sendEach(ctx, troop, to, 'Booth cancelled: ' + where, [
         'The cookie booth on ' + where + ' (' + str(booth.address) + ') is cancelled.',
         note ? '' : null,
         note ? 'Note from ' + from + ': ' + note : null,
@@ -1038,6 +1134,24 @@ var Core = (function () {
       who + ' dropped the ' + fmtRange(str(sh.start), str(sh.end)) + ' shift on ' + fmtDate(str(b.date)) + ' at ' + str(b.place_name) + '.',
       '',
       'Check the Coverage page to see whether that shift still has enough people.'
+    ]);
+  }
+
+  // Tells the troop contact who a family added, so they can check the Booth
+  // Guide is signed before that person works a booth.
+  function queueNewAdultNotice(ctx, viewer, a) {
+    if (!yes(ctx.settings.email_leaders_on_new_adult)) return;
+    var troop = viewer.troop, family = str(viewer.household.contact_name) + '’s family';
+    queueEmail(ctx, troop, str(troop.contact_email), 'Adult added: ' + adultFull(a) + ' (' + family + ')', [
+      family + ' added an adult to the booth sign-up:',
+      '',
+      adultFull(a),
+      str(a.phone) ? 'Mobile: ' + str(a.phone) : null,
+      str(a.email) ? 'Email: ' + str(a.email) : null,
+      '',
+      'Before they work a booth, make sure they have read and signed the Booth Guide for Girls and Caregivers. Parents and guardians can work a booth without being registered volunteers. For anyone else, like a grandparent, check whether they need to be one.',
+      '',
+      'You can see and change the family on the Families page.'
     ]);
   }
 
@@ -1121,7 +1235,9 @@ var Core = (function () {
     'admin.family.save': { write: true, admin: true, fn: actHouseholdSave },
     'admin.family.newlink': { write: true, admin: true, fn: actNewLink },
     'admin.totals': { write: false, admin: true, fn: actTotals },
-    'family.contact.save': { write: true, fn: actContactSave }
+    'family.contact.save': { write: true, fn: actContactSave },
+    'family.adult.save': { write: true, fn: actFamilyAdultSave },
+    'family.adult.remove': { write: true, fn: actFamilyAdultRemove }
   };
 
   function isWrite(action) { var a = ACTIONS[str(action)]; return !!(a && a.write); }

@@ -18,7 +18,7 @@ Open http://localhost:8790/ and pick a link:
 | --- | --- |
 | Leader, Troop 1111 | Coverage, adding a booth (tick Troop 2222 to share it), rosters, Came and No show, Cancel and notify |
 | Leader, Troop 2222 | The same joint booths from the other troop: its own spots only, and it can't edit the host's booth |
-| Family, Troop 1111 (Rivera) | Sign up, drop, Add to calendar, How we reach you |
+| Family, Troop 1111 (Rivera) | Sign up, drop, Add to calendar, Your family (add an adult), How we reach you |
 | Family, Troop 2222 (Rivera, same parent) | The menu at the top that switches between one parent's two troops |
 | Family, Troop 2222 (Lee) | A joint booth from the other troop's side |
 

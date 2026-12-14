@@ -314,6 +314,7 @@
       <ul>
         <li>Sign up as a family, then switch to their leader with the menu at the top and find them on the roster.</li>
         <li>As the Troop 1111 leader, add a booth and tick Troop 2222 to share it.</li>
+        <li>As the Riveras, add a grandparent under Your family, then sign them up for a shift.</li>
         <li>Mark Came or No show on a roster.</li>
         <li>Tap a day on the calendar to see just that day’s booths.</li>
         <li>Cancel a booth.</li>
@@ -395,6 +396,7 @@
     h += '<h2>Pick a shift</h2>' + calendar(b.now.slice(0, 10), familyDays(b), 'family');
     h += `<label class="check"><input type="checkbox" data-change="only-open"${S.onlyOpen ? ' checked' : ''}> Only show shifts with open spots</label>`;
     h += familyBooths(b);
+    h += familyCard(b);
     h += contactCard(b);
     // A leader opening their own family's link doesn't need to be told to email themselves.
     const ownContact = !!me.email && me.email.toLowerCase() === String(b.troop.contact_email || '').toLowerCase();
@@ -475,15 +477,63 @@
       <p class="small muted">Who’s coming? ${plural(t.scout_spots, 'scout spot')} and ${plural(t.adult_spots, 'adult spot')} open.</p>
       ${b.me.scouts.map((p) => box('scout', p, t.scout_spots)).join('')}
       ${b.me.adults.map((p) => box('adult', p, t.adult_spots)).join('')}
+      ${b.settings.families_edit_adults !== false ? '<p class="small muted">Someone else coming? Add them under Your family, below.</p>' : ''}
       <div class="form-error" hidden></div>
       <div class="row"><button type="submit" class="primary">Sign up</button><button type="button" data-act="close" data-key="su:${esc(s.shift_id)}">Cancel</button></div>
+    </form>`;
+  }
+
+  // The family's own people. Families can add, change and remove adults
+  // (a parent, a grandparent) unless the troop turned that off. Scouts are
+  // always added by a leader, since they have to be registered.
+  function familyCard(b) {
+    const me = b.me, canEdit = b.settings.families_edit_adults !== false;
+    const adultLine = (a) => {
+      const bits = [];
+      if (a.email) bits.push(esc(a.email), a.notify_all ? 'Gets emails about every family shift' : 'Gets emails about their own shifts');
+      else bits.push('No email of their own');
+      if (a.phone) bits.push(esc(a.phone));
+      return bits.map((x) => `<span class="small muted block">${x}</span>`).join('');
+    };
+    const rows = me.adults.map((a) => S.open['adult:' + a.id] ? `<li class="editing">${adultForm(b, a)}</li>` : `<li>
+      <span class="person">${esc((a.first_name + ' ' + a.last_name).trim())}${adultLine(a)}</span>
+      ${canEdit ? `<span class="actions"><button type="button" class="small" data-act="open" data-key="adult:${esc(a.id)}">Edit</button>
+        <button type="button" class="small danger" data-act="remove-adult" data-id="${esc(a.id)}" data-name="${esc(a.first_name)}">Remove</button></span>` : ''}</li>`).join('');
+    let h = `<div class="card family-card"><h2>Your family</h2>
+      <h3>Scouts</h3>
+      <p>${me.scouts.length ? esc(me.scouts.map((s) => s.name).join(', ')) : '<span class="muted">None yet</span>'}</p>
+      <p class="small muted">Scouts have to be registered, so ${contactSentence(b.troop, 'ask')} to add or change one.</p>
+      <h3>Adults</h3>
+      ${rows ? `<ul class="names">${rows}</ul>` : '<p class="muted">None yet</p>'}`;
+    if (!canEdit) h += `<p class="small muted">To add or change an adult, ${contactSentence(b.troop, 'contact')}.</p>`;
+    else if (S.open['adult:new']) h += adultForm(b, null);
+    else h += `<div class="row"><button type="button" class="small" data-act="open" data-key="adult:new">Add an adult</button></div>`;
+    return h + '</div>';
+  }
+
+  function adultForm(b, a) {
+    const key = 'adult:' + (a ? a.id : 'new'), v = a || { first_name: '', last_name: '', email: '', phone: '', notify_all: false };
+    return `<form class="inline" data-form="adult" data-key="${esc(key)}" data-id="${esc(a ? a.id : '')}">
+      ${a ? '' : '<p class="small">Parents and guardians can work a booth. For anyone else, like a grandparent, check with your troop leader first.</p>'}
+      <div class="grid">
+        <label class="field">First name<input type="text" name="first_name" required maxlength="40" autocomplete="off" value="${esc(v.first_name)}"></label>
+        <label class="field">Last name<input type="text" name="last_name" required maxlength="60" autocomplete="off" value="${esc(v.last_name)}"></label>
+      </div>
+      <label class="field">Email<span class="hint">Optional. Leave it blank if the family email is enough.</span><input type="email" name="email" maxlength="120" autocomplete="off" value="${esc(v.email)}"></label>
+      <fieldset><legend>Which emails?</legend>
+        <label class="check"><input type="radio" name="notify" value="own"${v.notify_all ? '' : ' checked'}> Only shifts they’re signed up for</label>
+        <label class="check"><input type="radio" name="notify" value="all"${v.notify_all ? ' checked' : ''}> Every shift our family signs up for</label>
+      </fieldset>
+      <label class="field">Mobile number<span class="hint">Optional. Only your troop leaders see it.</span><input type="tel" name="phone" maxlength="30" autocomplete="off" value="${esc(v.phone)}"></label>
+      <div class="form-error" hidden></div>
+      <div class="row"><button type="submit" class="primary">${a ? 'Save' : 'Add'}</button><button type="button" data-act="close" data-key="${esc(key)}">Cancel</button></div>
     </form>`;
   }
 
   function contactCard(b) {
     const me = b.me;
     if (!S.open.contact) {
-      return `<div class="card"><h2>How we reach you</h2><p>${me.email ? `Booth confirmations, reminders and changes come by email to ${esc(me.email)}.` : 'We don’t have an email address for your family yet, so you won’t get booth reminders or changes. Add one here.'}</p>
+      return `<div class="card"><h2>How we reach you</h2><p>${me.email ? `Booth confirmations, reminders and changes for all your family’s shifts come by email to ${esc(me.email)}.` : 'We don’t have an email address for your family yet, so you won’t get booth reminders or changes. Add one here.'}</p>
         <button type="button" class="small" data-act="open" data-key="contact">${me.email ? 'Change' : 'Add an email'}</button></div>`;
     }
     return `<div class="card"><h2>How we reach you</h2>
@@ -899,10 +949,11 @@
     f.households.forEach((hh) => {
       const scoutsText = hh.scouts.filter((s) => s.active).map((s) => esc(scoutLabel(s)) + (s.grade_level ? ` <span class="tag">${esc(s.grade_level)}</span>` : '')).join(', ');
       const adultsText = hh.adults.filter((a) => a.active).map((a) => esc(a.first_name + ' ' + a.last_name)).join(', ');
+      const anyEmail = !!hh.email || hh.adults.some((a) => a.active && a.email);
       h += `<div class="card${hh.active ? '' : ' cancelled'}"><div class="card-head"><div>
           <div class="place">${esc(hh.contact_name)}${hh.active ? '' : ' <span class="tag">inactive</span>'}</div>
           <div class="small muted">${[hh.email, hh.phone].filter(Boolean).map(esc).join(' · ')}</div>
-          ${hh.email ? '' : '<div class="small"><span class="tag">No email</span> Gets no confirmations, reminders or booth changes.</div>'}</div>
+          ${anyEmail ? '' : '<div class="small"><span class="tag">No email</span> Gets no confirmations, reminders or booth changes.</div>'}</div>
           <a class="btn small" href="#/family-edit/${encodeURIComponent(hh.household_id)}">Edit</a></div>
         <p class="small"><b>Scouts:</b> ${scoutsText || '<span class="muted">none</span>'}</p>
         <p class="small"><b>Adults:</b> ${adultsText || '<span class="muted">none</span>'}</p>
@@ -926,6 +977,7 @@
       <label class="field">Last name<input type="text" name="last_name" maxlength="60" value="${esc(a.last_name || '')}"></label>
       <label class="field">Email<input type="email" name="email" maxlength="120" value="${esc(a.email || '')}"></label>
       <label class="field">Mobile number<span class="hint">Leaders see it on booth rosters.</span><input type="tel" name="phone" maxlength="30" value="${esc(a.phone || '')}"></label></div>
+      <label class="check"><input type="checkbox" name="notify_all"${a.notify_all ? ' checked' : ''}> Email them about every family shift, not just their own</label>
       ${a.adult_id ? `<label class="check"><input type="checkbox" name="active"${a.active ? ' checked' : ''}> Still with the troop</label>` : ''}</fieldset>`;
   }
 
@@ -947,7 +999,7 @@
         <h2>Scouts</h2><p class="small muted">First name and last initial only.</p>
         <div data-rows="scout">${v.scouts.map(scoutRow).join('')}</div>
         <button type="button" class="small" data-act="add-row" data-kind="scout">Add another scout</button>
-        <h2>Adults</h2><p class="small muted">Parents, guardians and other adults who may work a booth.</p>
+        <h2>Adults</h2><p class="small muted">Parents, guardians and other adults who may work a booth.${S.meta && S.meta.settings.families_edit_adults ? ' Families can also add and change their own adults from their link.' : ''}</p>
         <div data-rows="adult">${v.adults.map(adultRow).join('')}</div>
         <button type="button" class="small" data-act="add-row" data-kind="adult">Add another adult</button>
         <div class="form-error" hidden></div>
@@ -1094,6 +1146,11 @@
       renderFamily(await api('drop', { signup_id: el.dataset.id }));
       toast('Dropped. Thanks for letting us know.');
     },
+    'remove-adult': async (el) => {
+      if (!confirm(`Take ${el.dataset.name} off your family’s list? Past shifts stay on the troop’s records.`)) return;
+      renderFamily(await api('family.adult.remove', { adult_id: el.dataset.id }));
+      toast(`${el.dataset.name} was removed.`);
+    },
     ics: (el) => {
       const booth = S.board.booths.find((x) => x.booth_id === el.dataset.booth);
       const shift = booth && booth.shifts.find((x) => x.shift_id === el.dataset.shift);
@@ -1194,6 +1251,15 @@
       delete S.open.contact;
       renderFamily(b);
       toast('Saved.');
+    },
+    adult: async (form) => {
+      const notify = form.querySelector('input[name="notify"]:checked');
+      const data = { adult_id: form.dataset.id, first_name: field(form, 'first_name'), last_name: field(form, 'last_name'),
+        email: field(form, 'email'), phone: field(form, 'phone'), notify_all: !!notify && notify.value === 'all' };
+      const b = await api('family.adult.save', data);
+      delete S.open[form.dataset.key];
+      renderFamily(b);
+      toast(data.adult_id ? 'Saved.' : `Added ${data.first_name}. You can pick them when you sign up for a shift.`);
     },
     'add-people': async (form) => {
       const data = { shift_id: form.dataset.shift, scout_ids: checkedValues(form, 'scout'), adult_ids: checkedValues(form, 'adult') };

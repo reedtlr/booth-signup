@@ -16,7 +16,16 @@ Their page has three parts:
   (first name and last initial) and what it still needs. One tap signs up a scout and her adult, or several
   scouts at once. Each scout gets her own spot, hours and Smart Booth Divider
   credit.
-* **How we reach you:** their email address, which they can change.
+* **Your family:** their scouts and adults. Families can add, change and
+  remove their own adults, like a second parent or a grandparent, with an
+  optional email for each. Each adult with an email picks which booth emails
+  they get: only shifts they're signed up for, or every shift the family signs
+  up for. You get an email when a family adds someone, so you can check they've
+  signed the Booth Guide for Girls and Caregivers. Scouts stay leader-only,
+  since they have to be registered. To keep adults leader-only too, set
+  `families_edit_adults` to no.
+* **How we reach you:** the family email, which gets every email about the
+  family's shifts. They can change it.
 
 Families can drop a shift online until 24 hours before it starts (setting
 `drop_cutoff_hours`). After that the page tells them to contact the troop
@@ -48,9 +57,10 @@ The leader pages:
   roster adds a parent's first name, like "Ava K. (Dana's family)", so the
   right girl gets the credit.
 * **Families:** add a family with its scouts (first name, last initial, grade
-  level) and adults (name, email, mobile). Send each family its link with
+  level) and adults (name, email, mobile, and whether they get emails about
+  every family shift or only their own). Send each family its link with
   Copy link or Email link, or make a new link if one gets shared by mistake. A
-  family with no email shows a **No email** tag, since they won't get
+  family with no email at all shows a **No email** tag, since they won't get
   confirmations, reminders or cancellations.
 * **Totals:** shifts and hours for each scout this season.
 
@@ -88,12 +98,17 @@ Joint booths only work between troops in the same Google Sheet. See
 
 ## Email
 
-Families hear by email only:
+Families hear by email only, at the family email plus any adult who asked
+(see Your family above). Each person gets their own copy, and an address
+shared by two people gets one.
 
 * **A confirmation** when they sign up (setting `email_confirmations`).
 * **A reminder** before their shift, once you turn on daily reminders from the
   Sheet menu (settings `reminder_days_before` and `reminder_hour`).
 * **A notice right away** if a booth they signed up for is cancelled.
+
+The troop contact gets an email when a family drops a shift
+(`email_leaders_on_drop`) or adds an adult (`email_leaders_on_new_adult`).
 
 Troop news goes wherever the troop already talks, like a group chat. Never
 post a family's private link there.
@@ -133,6 +148,7 @@ These are on the Settings tab of the Sheet. Check these first:
 | `drop_cutoff_hours` | 24 | Families can drop online until this many hours before. |
 | `fair_share_until` | (blank) | Optional date. Until then, each scout gets at most `fair_share_weekend_max` weekend shifts. Leaders can still place anyone. |
 | `require_family_adult` | no | yes: a scout's own family must send one of the adults. |
+| `families_edit_adults` | yes | Families can add, change and remove their own adults. Scouts are always leader-only. |
 | `reminder_days_before` | 1 | How many days ahead the reminder goes out. |
 
 **The ratio numbers are placeholders.** Set them from the council's Booth
