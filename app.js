@@ -24,7 +24,8 @@
 
   const S = {
     links: [], cur: null, troop: null, board: null, meta: null, families: null, demo: false,
-    open: {}, onlyOpen: false, showPast: false, newLink: null, lastRoute: '', redraw: null
+    open: {}, onlyOpen: false, showPast: false, newLink: null, lastRoute: '', redraw: null,
+    cal: { month: '', day: '' } // the calendar's month (YYYY-MM) and the day picked in it
   };
 
   // ---------- small helpers ----------
@@ -95,7 +96,7 @@
   function useLink(link) {
     S.links = [link].concat(S.links.filter((l) => l !== link));
     S.cur = link;
-    S.troop = null; S.board = null; S.meta = null; S.families = null; S.open = {}; S.newLink = null;
+    S.troop = null; S.board = null; S.meta = null; S.families = null; S.open = {}; S.newLink = null; S.cal = { month: '', day: '' };
     saveLinks();
   }
   // Moves a link from the address bar into saved links, then takes it out of
@@ -123,7 +124,7 @@
     const req = { action, token: S.cur.k, passcode: S.cur.p || '', data: data || {} };
     let out;
     if (S.demo) {
-      try { out = window.BoothDemo.respond(req); } catch (e) { throw new Error('Something went wrong in the demo. Try starting the demo over.'); }
+      try { out = window.BoothDemo.respond(req); } catch (e) { throw new Error('Something went wrong in the demo. Open the demo menu and tap Start over.'); }
     } else {
       let res;
       try {
@@ -171,7 +172,7 @@
     try { sessionStorage.removeItem(DEMO_ON); } catch (e) { /* ignore */ }
     S.links = loadLinks();
     S.cur = S.links[0] || null;
-    S.troop = null; S.board = null; S.meta = null; S.families = null; S.open = {}; S.newLink = null;
+    S.troop = null; S.board = null; S.meta = null; S.families = null; S.open = {}; S.newLink = null; S.cal = { month: '', day: '' };
     S.lastRoute = '';
   }
 
@@ -198,7 +199,7 @@
     const bar = document.getElementById('demo-bar');
     if (bar) {
       bar.hidden = !S.demo;
-      bar.innerHTML = S.demo ? `<div class="wrap demo-row"><span><b>Demo.</b> Made-up troops and families. Nothing is sent to anyone.</span>
+      bar.innerHTML = S.demo ? `<div class="wrap demo-row"><span><b>Demo:</b> made-up troops and families. Nothing gets sent.</span>
         <span class="demo-acts">${demoHome ? '' : '<a href="#demo">Demo menu</a>'}<button type="button" class="small" data-act="demo-leave">Leave the demo</button></span></div>` : '';
     }
     document.getElementById('brand').innerHTML = troop ? `<span class="troop">${esc(troop)}</span> booth sign-up` : 'Cookie booth sign-up';
@@ -216,8 +217,7 @@
     document.getElementById('switcher').innerHTML = S.links.length > 1
       ? `<label><span class="sr-only">Switch to another saved link</span><select data-change="switch-link">${S.links.map((l, i) => `<option value="${i}"${l === S.cur ? ' selected' : ''}>${esc(l.label || 'Saved link ' + (i + 1))}</option>`).join('')}</select></label>`
       : '';
-    document.getElementById('foot').innerHTML = '<p>A volunteer-run sign-up for troop families. Not an official Girl Scouts website.</p>' +
-      (S.cur && !S.demo ? '<p><button type="button" data-act="forget">Forget this link on this device</button></p>' : '');
+    document.getElementById('foot').innerHTML = S.cur && !S.demo ? '<p><button type="button" data-act="forget">Forget this link on this device</button></p>' : '';
   }
 
   let seq = 0;
@@ -302,24 +302,25 @@
     const people = S.links.map((l, i) => ({ l, i })).sort((a, c) => (a.l.o || 0) - (c.l.o || 0));
     const buttons = (leaders) => people.filter(({ l }) => !!l.p === leaders)
       .map(({ l, i }) => `<button type="button" class="${leaders ? 'primary' : ''}" data-act="demo-as" data-i="${i}">${esc(l.label)}</button>`).join('');
-    app.innerHTML = `<h1>Try the booth sign-up</h1>
-      <p>This demo has two made-up troops, 1111 and 2222, that share some booths, and a few made-up families. It runs only on this phone or computer: nothing goes to Google, no email is sent, and no real family is in it.</p>
-      <h2>See what a troop leader sees</h2>
-      <p class="small muted">Coverage for the next two weeks, booths and rosters, families, and totals. Try cancelling a booth to see the “are you sure” box.</p>
+    app.innerHTML = `<h1>Booth sign-up demo</h1>
+      <p>Two made-up troops, 1111 and 2222, and a few made-up families. Click around as much as you like. Nothing here is real and nothing gets sent.</p>
+      <h2>Leaders</h2>
+      <p class="small muted">Shift coverage, booths and rosters, families, and season totals.</p>
       <div class="row">${buttons(true)}</div>
-      <p class="small muted">Real leader links also ask for a six-digit passcode the first time on each phone. The demo fills it in for you.</p>
-      <h2>See what a family sees</h2>
-      <p class="small muted">Families open a private link and pick shifts. No account or password. The Riveras have a scout in each troop, like a family with sisters in both.</p>
+      <h2>Families</h2>
+      <p class="small muted">What a family sees when they open their link. The Riveras have a scout in each troop.</p>
       <div class="row">${buttons(false)}</div>
       <h2>Things to try</h2>
       <ul>
-        <li>As the Troop 1111 leader, add a booth and tick Troop 2222 to make it a joint booth.</li>
-        <li>As a family, sign up for a shift. Then switch to the leader with the menu at the top of the page and find it on the booth’s roster.</li>
-        <li>Open a booth’s roster and try Came and No show, the way a leader would on booth day.</li>
+        <li>Sign up as a family, then switch to their leader with the menu at the top and find them on the roster.</li>
+        <li>As the Troop 1111 leader, add a booth and tick Troop 2222 to share it.</li>
+        <li>Mark Came or No show on a roster.</li>
+        <li>Tap a day on the calendar to see just that day’s booths.</li>
+        <li>Cancel a booth.</li>
       </ul>
-      <p class="small muted">Switch between people any time with the menu at the top. The real sign-up takes a few seconds to save, because it writes to a Google Sheet.</p>
-      <div class="card"><p>Your changes stay on this device. Start over to get the made-up troops back as they were.</p>
-        <div class="row"><button type="button" data-act="demo-reset">Start the demo over</button><button type="button" data-act="demo-leave">Leave the demo</button></div></div>`;
+      <p class="small muted">The real site asks leaders for a passcode once on each phone, and takes a few seconds to save. The demo skips both.</p>
+      <div class="card"><p>Your changes stay in this browser.</p>
+        <div class="row"><button type="button" data-act="demo-reset">Start over</button><button type="button" data-act="demo-leave">Leave the demo</button></div></div>`;
   }
 
   function renderNotConnected() {
@@ -391,7 +392,8 @@
       <p class="sub">Pick cookie booth shifts for your scout and an adult. New booths are added all season.</p>`;
     if (!me.scouts.length && !me.adults.length) h += `<div class="note">Your family doesn’t have any scouts or adults listed yet. ${contactSentence(b.troop, 'Ask')} to add them.</div>`;
     h += '<h2>Your shifts</h2>' + (mine.length ? mine.map((m) => yourShift(b, m)).join('') : '<div class="empty">Nothing yet. Pick a shift below.</div>');
-    h += `<h2>Pick a shift</h2><label class="check"><input type="checkbox" data-change="only-open"${S.onlyOpen ? ' checked' : ''}> Only show shifts with open spots</label>`;
+    h += '<h2>Pick a shift</h2>' + calendar(b.now.slice(0, 10), familyDays(b), 'family');
+    h += `<label class="check"><input type="checkbox" data-change="only-open"${S.onlyOpen ? ' checked' : ''}> Only show shifts with open spots</label>`;
     h += familyBooths(b);
     h += contactCard(b);
     h += `<p class="small muted">Questions? ${contactSentence(b.troop, 'Contact')}.</p>`;
@@ -423,7 +425,7 @@
   function familyBooths(b) {
     let h = '', last = '', shown = 0;
     b.booths.forEach((booth) => {
-      if (booth.status !== 'confirmed') return;
+      if (booth.status !== 'confirmed' || (S.cal.day && booth.date !== S.cal.day)) return;
       const shifts = booth.shifts.filter((s) => !s.ended && s.troops.some((t) => t.mine) && (!S.onlyOpen || canJoin(s)));
       if (!shifts.length) return;
       shown++;
@@ -435,7 +437,8 @@
         ${booth.notes ? `<div class="note">${esc(booth.notes)}</div>` : ''}
         ${shifts.map((s) => familyShift(b, booth, s)).join('')}</div>`;
     });
-    if (!shown) h += `<div class="empty">${S.onlyOpen ? 'No open spots right now.' : 'No booths are open for sign-up right now.'} New booths are added all season, so check back.</div>`;
+    if (!shown && S.cal.day) h += '<div class="empty">No open spots that day.</div>';
+    else if (!shown) h += `<div class="empty">${S.onlyOpen ? 'No open spots right now.' : 'No booths are open for sign-up right now.'} New booths are added all season, so check back.</div>`;
     return h;
   }
 
@@ -511,6 +514,111 @@
       'END:VEVENT', 'END:VCALENDAR', ''].map(fold).join('\r\n');
   }
 
+  // ---------- month calendar ----------
+  // A month grid above the booth list. A day with booths shows one short word
+  // and is a button: tapping it shows only that day's booths in the list below.
+  // Phones show the short word (Open), wider screens the long one (Open spots).
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const moveMonth = (ym, n) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7);
+  const word = (long, short) => long === short ? long : `<span class="w-long">${long}</span><span class="w-short">${short}</span>`;
+  const keyItem = (chip, text) => `<span class="cal-key-item">${chip} ${text}</span>`;
+  const CAL_KEYS = {
+    family: keyItem(`<span class="cal-tag open">${word('Open spots', 'Open')}</span>`, 'you can sign up') +
+      keyItem('<span class="cal-tag full">Full</span>', 'no spots left') + keyItem('<b class="cal-mine-key">✓</b>', 'your family is signed up'),
+    leader: keyItem('<span class="cal-tag need">Needs</span>', 'a shift needs people') +
+      keyItem(`<span class="cal-tag ok">${word('Covered', 'OK')}</span>`, 'every shift covered') +
+      keyItem(`<span class="cal-tag requested">${word('Requested', 'Req.')}</span>`, 'not confirmed yet')
+  };
+
+  // What each day looks like for a family: open spots or full, and whether
+  // their own family is on a shift that day.
+  function familyDays(b) {
+    const days = {}, mine = new Set(myShifts(b).filter((m) => m.booth.status !== 'cancelled').map((m) => m.booth.date));
+    b.booths.forEach((booth) => {
+      if (booth.status !== 'confirmed') return;
+      const shifts = booth.shifts.filter((s) => !s.ended && s.troops.some((t) => t.mine));
+      if (!shifts.length) return;
+      const d = days[booth.date] || (days[booth.date] = { text: booth.date_text, n: 0, open: false });
+      d.n++;
+      if (shifts.some(canJoin)) d.open = true;
+    });
+    Object.keys(days).forEach((k) => {
+      const d = days[k];
+      Object.assign(d, d.open ? { cls: 'open', long: 'Open spots', short: 'Open' } : { cls: 'full', long: 'Full', short: 'Full' });
+      d.mine = mine.has(k);
+      d.say = `${d.text}: ${plural(d.n, 'booth')}, ${d.open ? 'open spots' : 'full'}${d.mine ? ', your family is signed up' : ''}`;
+    });
+    return days;
+  }
+
+  // What each day looks like for a leader: whether any of this troop's
+  // shifts on a confirmed booth still needs people, else requested or cancelled.
+  function leaderDays(b) {
+    const days = {}, today = b.now.slice(0, 10);
+    b.booths.forEach((bo) => {
+      const d = days[bo.date] || (days[bo.date] = { text: bo.date_text, n: 0, need: false, confirmed: false, requested: false });
+      d.n++;
+      if (bo.status === 'confirmed') d.confirmed = true;
+      if (bo.status === 'requested') d.requested = true;
+      if (bo.status !== 'confirmed') return;
+      bo.shifts.forEach((s) => {
+        const t = s.troops.find((x) => x.mine);
+        if (t && !s.ended && t.status.code !== 'ok' && t.status.code !== 'off') d.need = true;
+      });
+    });
+    Object.keys(days).forEach((k) => {
+      const d = days[k];
+      if (k < today) Object.assign(d, { cls: 'past', long: 'Past', short: 'Past', say: 'past' });
+      else if (d.need) Object.assign(d, { cls: 'need', long: 'Needs', short: 'Needs', say: 'a shift needs people' });
+      else if (d.confirmed) Object.assign(d, { cls: 'ok', long: 'Covered', short: 'OK', say: 'every shift covered' });
+      else if (d.requested) Object.assign(d, { cls: 'requested', long: 'Requested', short: 'Req.', say: 'requested, not confirmed yet' });
+      else Object.assign(d, { cls: 'cancelled', long: 'Cancelled', short: 'Off', say: 'cancelled' });
+      d.say = `${d.text}: ${plural(d.n, 'booth')}, ${d.say}`;
+    });
+    return days;
+  }
+
+  function calendar(today, days, kind) {
+    const dates = Object.keys(days).sort(), thisMonth = today.slice(0, 7);
+    const first = dates.length && dates[0].slice(0, 7) < thisMonth ? dates[0].slice(0, 7) : thisMonth;
+    const lastM = dates.length && dates[dates.length - 1].slice(0, 7) > thisMonth ? dates[dates.length - 1].slice(0, 7) : thisMonth;
+    if (!S.cal.month || S.cal.month < first || S.cal.month > lastM) {
+      // Start on the month of the next booth, so late in a month it isn't empty.
+      const next = dates.find((d) => d >= today);
+      S.cal.month = next ? next.slice(0, 7) : thisMonth;
+      S.cal.day = '';
+    }
+    if (S.cal.day && !days[S.cal.day]) S.cal.day = '';
+    const ym = S.cal.month, y = +ym.slice(0, 4), m = +ym.slice(5, 7);
+    const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), count = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    // One entry per square, weeks of 7. A week that is all in the past and
+    // has no booths is left out, so this month starts at this week.
+    const squares = Array(lead).fill(null);
+    for (let n = 1; n <= count; n++) squares.push(ym + '-' + String(n).padStart(2, '0'));
+    while (squares.length % 7) squares.push(null);
+    let cells = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => `<div class="cal-dow" aria-hidden="true">${d}</div>`).join('');
+    for (let w = 0; w < squares.length; w += 7) {
+      const week = squares.slice(w, w + 7);
+      if (week.every((date) => !date || (date < today && !days[date]))) continue;
+      week.forEach((date) => {
+        if (!date) { cells += '<div class="cal-day blank"></div>'; return; }
+        const d = days[date], n = +date.slice(8);
+        const cls = 'cal-day' + (date < today ? ' past' : '') + (date === today ? ' today' : '');
+        if (!d) { cells += `<div class="${cls}"><span class="cal-num">${n}</span></div>`; return; }
+        cells += `<button type="button" class="${cls} has" data-act="cal-day" data-date="${date}" aria-pressed="${S.cal.day === date}" aria-label="${esc(d.say)}">` +
+          `<span class="cal-num">${n}</span>${d.mine ? '<b class="cal-mine" aria-hidden="true">✓</b>' : ''}<span class="cal-tag ${d.cls}">${word(d.long, d.short)}</span></button>`;
+      });
+    }
+    const pick = S.cal.day ? `<div class="row cal-showing"><b class="spacer">Showing ${esc(days[S.cal.day].text)}</b><button type="button" class="small" data-act="cal-all">Show all dates</button></div>` : '';
+    return `<section class="cal" aria-label="Booth calendar">
+      <div class="cal-head"><button type="button" class="small" data-act="cal-month" data-n="-1" aria-label="Previous month"${ym <= first ? ' disabled' : ''}>‹</button>
+        <h3>${MONTH_NAMES[m - 1]} ${y}</h3>
+        <button type="button" class="small" data-act="cal-month" data-n="1" aria-label="Next month"${ym >= lastM ? ' disabled' : ''}>›</button></div>
+      <div class="cal-grid">${cells}</div>
+      <p class="cal-key small muted">${dates.length ? 'Tap a day to see just its booths.' : 'No booths yet.'}<br>${CAL_KEYS[kind]}</p>
+    </section>${pick}`;
+  }
+
   // ---------- leaders: coverage and booths ----------
 
   function shiftCounts(t) { return `${t.scouts.length} of ${t.scouts_max} scouts, ${t.adults.length} of ${t.adults_max} adults`; }
@@ -565,10 +673,12 @@
     S.redraw = () => renderBooths(b);
     let h = `<div class="row"><h1 class="spacer">Booths</h1><a class="btn primary" href="#/booth-new">Add a booth</a></div>
       <p class="sub">Every booth ${esc(b.troop.label)} is on, including joint booths. Families see only confirmed booths.</p>
+      ${b.booths.length ? calendar(b.now.slice(0, 10), leaderDays(b), 'leader') : ''}
       <label class="check"><input type="checkbox" data-change="show-past"${S.showPast ? ' checked' : ''}> Show past booths</label>`;
     if (!b.booths.length) h += '<div class="empty">No booths yet. Add one when your troop gets a booth from the lottery, first come first serve, or a business that says yes.</div>';
     let last = '';
     b.booths.forEach((bo) => {
+      if (S.cal.day && bo.date !== S.cal.day) return;
       if (bo.date !== last) { h += `<div class="date-head">${esc(bo.date_text)}</div>`; last = bo.date; }
       h += boothCard(b, bo, false);
     });
@@ -917,7 +1027,7 @@
 
   function cancelledBox(r) {
     let h = '<h2 id="modal-title">Booth cancelled</h2>';
-    if (r.emailed) h += `<p>${S.demo ? 'In the real sign-up, ' + familiesText(r.emailed) + ' would get an email now.' : 'Emailed ' + familiesText(r.emailed) + '.'}</p>`;
+    if (r.emailed) h += `<p>${S.demo ? 'On the real site, this would email ' + familiesText(r.emailed) + '.' : 'Emailed ' + familiesText(r.emailed) + '.'}</p>`;
     else if (!r.no_email.length) h += '<p>Nobody was signed up, so no emails went out.</p>';
     if (r.no_email.length) h += `<div class="note"><b>Still to reach (no email on file):</b> ${r.no_email.map((m) => esc(m.contact_name) + (m.phone ? ' ' + telLink(m.phone) : '')).join(', ')}</div>`;
     if (r.message && (r.emailed || r.no_email.length)) {
@@ -946,7 +1056,7 @@
       location.hash = '#/';
     },
     'demo-reset': () => {
-      if (!confirm('Start the demo over? Everything you changed in the demo is cleared.')) return;
+      if (!confirm('Start over? This clears everything you changed in the demo.')) return;
       S.links = window.BoothDemo.reset();
       useLink(S.links[0]);
       S.lastRoute = '';
@@ -966,6 +1076,16 @@
       if (location.hash !== '#/') location.hash = '#/'; else route();
     },
     open: (el) => { S.open[el.dataset.key] = true; if (S.redraw) S.redraw(); focusForm(el.dataset.key); },
+    'cal-month': (el) => { S.cal.month = moveMonth(S.cal.month, +el.dataset.n); S.cal.day = ''; if (S.redraw) S.redraw(); },
+    'cal-day': (el) => {
+      S.cal.day = S.cal.day === el.dataset.date ? '' : el.dataset.date;
+      if (S.redraw) S.redraw();
+      const back = app.querySelector(`.cal-day[data-date="${el.dataset.date}"]`);
+      if (back) back.focus({ preventScroll: true });
+      const showing = app.querySelector('.cal-showing');
+      if (showing) showing.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    },
+    'cal-all': () => { S.cal.day = ''; if (S.redraw) S.redraw(); },
     close: (el) => { delete S.open[el.dataset.key]; if (S.redraw) S.redraw(); },
     drop: async (el) => {
       if (!confirm(`Drop ${el.dataset.name} from ${el.dataset.when}?`)) return;
@@ -1064,7 +1184,7 @@
       renderFamily(b);
       let when = '';
       b.booths.forEach((bo) => bo.shifts.forEach((s) => { if (s.shift_id === data.shift_id) when = bo.date_text + ', ' + s.time_text; }));
-      const email = S.demo ? ' The real sign-up would email a confirmation now.' : ' A confirmation email is on its way.';
+      const email = S.demo ? ' On the real site, you’d get a confirmation email.' : ' A confirmation email is on its way.';
       toast(`You’re signed up for ${when}.` + (b.me.emailed ? email : ''));
     },
     contact: async (form) => {

@@ -55,7 +55,7 @@
     fam(B, { contact_name: 'Chris Okafor', email: 'okafor.family@example.com',
       scouts: [{ first_name: 'Ivy', last_initial: 'O', grade_level: 'Junior' }],
       adults: [{ first_name: 'Chris', last_name: 'Okafor', phone: '555-0202' }] });
-    // The same parent with an older scout in the sister troop.
+    // The same parent with an older scout in Troop 2222.
     const riveraB = fam(B, { contact_name: 'Sam Rivera', email: 'rivera.family@example.com',
       scouts: [{ first_name: 'Lucia', last_initial: 'R', grade_level: 'Junior' }],
       adults: [{ first_name: 'Sam', last_name: 'Rivera', phone: '555-0101' }] });
@@ -86,7 +86,7 @@
     const hh = (id) => db.households.find((h) => h.household_id === id);
     const links = [
       ['Leader, Troop 1111 (host of most booths), passcode ' + DEMO_PASSCODE, link(A)],
-      ['Leader, Troop 2222 (sister troop), passcode ' + DEMO_PASSCODE, link(B)],
+      ['Leader, Troop 2222 (shares some booths), passcode ' + DEMO_PASSCODE, link(B)],
       ['Family, Troop 1111 (Rivera)', link(hh(rivera.household_id).token)],
       ['Family, Troop 2222 (Rivera, same parent)', link(hh(riveraB.household_id).token)],
       ['Family, Troop 2222 (Lee)', link(hh(lee.household_id).token)]

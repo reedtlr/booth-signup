@@ -701,7 +701,7 @@ var Core = (function () {
       ' Families who were signed up got an email. You don’t need to do anything.';
   }
 
-  // What cancelling would do, for the "are you sure" box. Changes nothing.
+  // What cancelling would do, shown before the leader confirms. Changes nothing.
   function actBoothCancelPreview(ctx, viewer, d) {
     var booth = hostBooth(ctx, viewer, d.booth_id), tid = viewer.troop_id;
     if (str(booth.status) === 'cancelled') fail('This booth is already cancelled.');
