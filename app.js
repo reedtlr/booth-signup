@@ -624,7 +624,7 @@
 
   function personRow(p, own, adult) {
     const marks = { attended: 'Came', no_show: 'No show' };
-    let who = esc(p.name) + (adult ? ' <span class="tag">adult</span>' : '') + (adult && p.registered ? ' <span class="tag">registered</span>' : '');
+    let who = esc(p.name) + (adult ? ' <span class="tag">adult</span>' : '');
     if (adult && p.phone) who += ` <a href="tel:${esc(p.phone.replace(/[^\d+]/g, ''))}">${esc(p.phone)}</a>`;
     if (marks[p.status]) who += ` <span class="tag">${marks[p.status]}</span>`;
     let actions = '';
@@ -650,7 +650,7 @@
   function addPeopleForm(s, t) {
     const on = new Set(t.scouts.concat(t.adults).map((p) => p.person_id));
     const people = S.meta.people, label = scoutLabeler({});
-    const box = (kind, p) => on.has(p.id) ? '' : `<label class="check"><input type="checkbox" name="${kind}" value="${esc(p.id)}"> ${esc(kind === 'scout' ? label(p.id, p.name) : p.name)}${p.registered ? ' <span class="tag">registered</span>' : ''}</label>`;
+    const box = (kind, p) => on.has(p.id) ? '' : `<label class="check"><input type="checkbox" name="${kind}" value="${esc(p.id)}"> ${esc(kind === 'scout' ? label(p.id, p.name) : p.name)}</label>`;
     return `<form class="inline" data-form="add-people" data-key="add:${esc(s.shift_id)}" data-shift="${esc(s.shift_id)}">
       <p class="small muted">${plural(t.scout_spots, 'scout spot')} and ${plural(t.adult_spots, 'adult spot')} open.</p>
       <fieldset><legend>Scouts</legend>${people.scouts.map((p) => box('scout', p)).join('') || '<p class="small muted">No scouts listed yet.</p>'}</fieldset>
@@ -793,7 +793,7 @@
     if (!f.households.length) h += '<div class="empty">No families yet. Add the first one.</div>';
     f.households.forEach((hh) => {
       const scoutsText = hh.scouts.filter((s) => s.active).map((s) => esc(scoutLabel(s)) + (s.grade_level ? ` <span class="tag">${esc(s.grade_level)}</span>` : '')).join(', ');
-      const adultsText = hh.adults.filter((a) => a.active).map((a) => esc(a.first_name + ' ' + a.last_name) + (a.registered_volunteer ? ' <span class="tag">registered</span>' : '')).join(', ');
+      const adultsText = hh.adults.filter((a) => a.active).map((a) => esc(a.first_name + ' ' + a.last_name)).join(', ');
       h += `<div class="card${hh.active ? '' : ' cancelled'}"><div class="card-head"><div>
           <div class="place">${esc(hh.contact_name)}${hh.active ? '' : ' <span class="tag">inactive</span>'}</div>
           <div class="small muted">${[hh.email, hh.phone].filter(Boolean).map(esc).join(' · ')}</div>
@@ -821,7 +821,6 @@
       <label class="field">Last name<input type="text" name="last_name" maxlength="60" value="${esc(a.last_name || '')}"></label>
       <label class="field">Email<input type="email" name="email" maxlength="120" value="${esc(a.email || '')}"></label>
       <label class="field">Mobile number<span class="hint">Leaders see it on booth rosters.</span><input type="tel" name="phone" maxlength="30" value="${esc(a.phone || '')}"></label></div>
-      <label class="check"><input type="checkbox" name="registered_volunteer"${a.registered_volunteer ? ' checked' : ''}> Registered volunteer (background checked)</label>
       ${a.adult_id ? `<label class="check"><input type="checkbox" name="active"${a.active ? ' checked' : ''}> Still with the troop</label>` : ''}</fieldset>`;
   }
 
@@ -845,7 +844,7 @@
         <h2>Scouts</h2><p class="small muted">First name and last initial only.</p>
         <div data-rows="scout">${v.scouts.map(scoutRow).join('')}</div>
         <button type="button" class="small" data-act="add-row" data-kind="scout">Add another scout</button>
-        <h2>Adults</h2><p class="small muted">Adults who may work a booth. Check “registered volunteer” for adults who are registered and background checked.</p>
+        <h2>Adults</h2><p class="small muted">Parents, guardians and other adults who may work a booth.</p>
         <div data-rows="adult">${v.adults.map(adultRow).join('')}</div>
         <button type="button" class="small" data-act="add-row" data-kind="adult">Add another adult</button>
         <div class="form-error" hidden></div>

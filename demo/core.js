@@ -21,7 +21,7 @@ var Core = (function () {
     admins: { sheet: 'Leaders', cols: ['admin_id', 'troop_id', 'name', 'email', 'token', 'active', 'passcode_hash', 'passcode_tries'] },
     households: { sheet: 'Families', cols: ['household_id', 'troop_id', 'contact_name', 'email', 'phone', 'token', 'active', 'created_at', 'contact_pref'] },
     scouts: { sheet: 'Scouts', cols: ['scout_id', 'household_id', 'troop_id', 'first_name', 'last_initial', 'grade_level', 'active'] },
-    adults: { sheet: 'Adults', cols: ['adult_id', 'household_id', 'troop_id', 'first_name', 'last_name', 'email', 'phone', 'registered_volunteer', 'active'] },
+    adults: { sheet: 'Adults', cols: ['adult_id', 'household_id', 'troop_id', 'first_name', 'last_name', 'email', 'phone', 'active'] },
     booths: { sheet: 'Booths', cols: ['booth_id', 'host_troop_id', 'partner_troop_ids', 'place_name', 'address', 'date', 'start', 'end', 'shift_minutes', 'source', 'status', 'notes', 'created_at', 'updated_at'] },
     shifts: { sheet: 'Shifts', cols: ['shift_id', 'booth_id', 'start', 'end', 'status'] },
     needs: { sheet: 'Needs', cols: ['need_id', 'shift_id', 'troop_id', 'scouts_max', 'adults_min', 'adults_max'] },
@@ -40,7 +40,6 @@ var Core = (function () {
     ['default_scouts_max', '3', 'Default scout spots per troop on each shift. Check the Booth Reference Guide.'],
     ['default_adults_min', '2', 'Default adults each troop needs on a shift. Check the Booth Reference Guide.'],
     ['default_adults_max', '2', 'Default adult spots per troop on each shift.'],
-    ['registered_adults_min', '1', 'How many of a troop\'s adults on a shift must be marked as registered volunteers.'],
     ['drop_cutoff_hours', '24', 'Families can drop a shift online until this many hours before it starts.'],
     ['fair_share_until', '', 'Optional date (YYYY-MM-DD). Before it, families can hold only fair_share_weekend_max weekend shifts per scout.'],
     ['fair_share_weekend_max', '2', 'Weekend shifts per scout allowed before fair_share_until.'],
@@ -302,13 +301,10 @@ var Core = (function () {
     var scouts = sus.filter(function (su) { return su.person_type === 'scout'; });
     var adults = sus.filter(function (su) { return su.person_type === 'adult'; });
     var caps = capsOf(need);
-    var regMin = Math.max(0, int(ctx.settings.registered_adults_min, 0));
-    var regCount = adults.filter(function (su) { var a = person(ctx, 'adult', su.person_id); return a && yes(a.registered_volunteer); }).length;
     var status;
     if (caps.scoutsMax === 0 && caps.adultsMax === 0) status = { code: 'off', text: 'Not on this shift' };
     else if (!scouts.length && !adults.length) status = { code: 'open', text: 'Open' };
     else if (adults.length < caps.adultsMin) status = { code: 'need', text: 'Needs ' + plural(caps.adultsMin - adults.length, 'more adult') };
-    else if (adults.length && regCount < regMin) status = { code: 'need', text: 'Needs a registered adult' };
     else if (!scouts.length) status = { code: 'need', text: 'Needs scouts' };
     else status = { code: 'ok', text: scouts.length >= caps.scoutsMax ? 'Full' : 'Covered' };
     return {
@@ -336,7 +332,6 @@ var Core = (function () {
       if (type === 'adult') {
         v.name = adultFull(p);
         v.phone = p ? str(p.phone) : '';
-        v.registered = !!(p && yes(p.registered_volunteer));
       }
     }
     return v;
@@ -454,7 +449,7 @@ var Core = (function () {
         shift_minutes: int(s.shift_minutes, 120), default_scouts_max: int(s.default_scouts_max, 3),
         default_adults_min: int(s.default_adults_min, 2), default_adults_max: int(s.default_adults_max, 2),
         days_ahead_admin: int(s.days_ahead_admin, 14), drop_cutoff_hours: int(s.drop_cutoff_hours, 24),
-        registered_adults_min: int(s.registered_adults_min, 1), site_url: str(s.site_url), api_id: str(s.api_id),
+        site_url: str(s.site_url), api_id: str(s.api_id),
         timezone: str(s.timezone)
       },
       troops: ctx.db.troops.filter(isActive).map(function (t) { return { troop_id: str(t.troop_id), label: str(t.label) }; }),
@@ -463,7 +458,7 @@ var Core = (function () {
           .map(function (x) { return { id: str(x.scout_id), name: scoutName(x), household_id: str(x.household_id) }; })
           .sort(byName),
         adults: ctx.db.adults.filter(function (x) { return str(x.troop_id) === tid && isActive(x); })
-          .map(function (x) { return { id: str(x.adult_id), name: adultFull(x), household_id: str(x.household_id), registered: yes(x.registered_volunteer) }; })
+          .map(function (x) { return { id: str(x.adult_id), name: adultFull(x), household_id: str(x.household_id) }; })
           .sort(byName)
       },
       booths: visibleBooths(ctx, viewer, opts).map(function (b) { return boothView(ctx, viewer, b); })
@@ -714,7 +709,7 @@ var Core = (function () {
           return { scout_id: str(s.scout_id), first_name: str(s.first_name), last_initial: str(s.last_initial), grade_level: str(s.grade_level), active: isActive(s) };
         }),
         adults: ctx.db.adults.filter(function (a) { return str(a.household_id) === hid; }).map(function (a) {
-          return { adult_id: str(a.adult_id), first_name: str(a.first_name), last_name: str(a.last_name), email: str(a.email), phone: str(a.phone), registered_volunteer: yes(a.registered_volunteer), active: isActive(a) };
+          return { adult_id: str(a.adult_id), first_name: str(a.first_name), last_name: str(a.last_name), email: str(a.email), phone: str(a.phone), active: isActive(a) };
         })
       };
     });
@@ -749,7 +744,6 @@ var Core = (function () {
       var row = {
         adult_id: str(a.adult_id), first_name: clean(a.first_name, 40), last_name: clean(a.last_name, 60),
         email: clean(a.email, 120), phone: clean(a.phone, 30),
-        registered_volunteer: yes(a.registered_volunteer) ? 'yes' : 'no',
         active: a.active === false || a.active === 'no' ? 'no' : 'yes'
       };
       if (!row.first_name) fail('Every adult needs a first name.');
