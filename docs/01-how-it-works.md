@@ -44,8 +44,11 @@ alone, set `leader_passcodes` to `no`.
 
 The leader pages:
 
-* **Coverage:** every shift in the next 14 days, in plain words: Open, Needs 1
-  more adult, Needs scouts, Covered, Full.
+* **Coverage:** every shift in the next 4 weeks (setting `days_ahead_admin`),
+  in plain words: Open, Needs 1 more adult, Needs scouts, Covered, Full. If
+  nothing is booked that soon, it shows the next booth instead. The same
+  month calendar as Booths is at the top; tap a day to see just that day,
+  however far out it is.
 * **Booths:** a month calendar with each booth day marked Needs, Covered or
   Requested, then the list. Add a booth in about a minute (place, address, date, hours, shift
   length, where it came from, Requested or Confirmed). It splits itself into
@@ -56,7 +59,7 @@ The leader pages:
   checklist. It prints. If two scouts share a first name and last initial, the
   roster adds a parent's first name, like "Ava K. (Dana's family)", so the
   right girl gets the credit.
-* **Families:** add a family with its scouts (first name, last initial, grade
+* **Families:** listed by last name. Add a family with its scouts (first name, last initial, grade
   level) and adults (name, email, mobile, and whether they get emails about
   every family shift or only their own). Send each family its link with
   Copy link or Email link, or make a new link if one gets shared by mistake. A

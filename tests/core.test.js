@@ -454,6 +454,24 @@ function setSetting(t, key, value) {
   if (row) row.value = value; else t.db.settings.push({ key, value, note: '' });
 }
 
+test('the Families page lists families by last name, inactive ones last', () => {
+  const t = fresh();
+  t.ok(t.ids.A, 'admin.family.save', { contact_name: 'Dana Adams Jr.', scouts: [], adults: [] });
+  t.ok(t.ids.A, 'admin.family.save', { contact_name: 'The Baker family', scouts: [], adults: [] });
+  const gone = t.ok(t.ids.A, 'admin.family.save', { contact_name: 'Ann Aaron', scouts: [], adults: [] });
+  t.ok(t.ids.A, 'admin.family.save', { household_id: gone.household_id, contact_name: 'Ann Aaron', active: false, scouts: [], adults: [] });
+  const names = t.ok(t.ids.A, 'admin.families').households.map((h) => h.contact_name);
+  assert.deepEqual(names, ['Dana Adams Jr.', 'The Baker family', 'Pat Kowalski', 'Sam Rivera', 'Kim Tran', 'Ann Aaron']);
+});
+
+test('the leader Coverage page looks four weeks ahead by default', () => {
+  const t = fresh();
+  t.db.settings = t.db.settings.filter((r) => r.key !== 'days_ahead_admin');
+  assert.equal(t.ok(t.ids.A, 'board').settings.days_ahead_admin, 28);
+  setSetting(t, 'days_ahead_admin', '14');
+  assert.equal(t.ok(t.ids.A, 'board').settings.days_ahead_admin, 14, 'a Sheet can still set its own');
+});
+
 test('families add, change and remove their own adults, but never scouts', () => {
   const t = fresh();
   const tran = t.familyToken(t.ids.A_ID, 'Kim Tran'), hid = t.hhId(t.ids.A_ID, 'Kim Tran');
