@@ -70,6 +70,10 @@ p { margin: 8px 0; }
 .names li:last-child { border-bottom: 0; }
 .names .person { min-width: 0; }
 .names .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.names li.editing { display: block; }
+.block { display: block; }
+.family-card h3 { margin-top: 14px; }
+.family-card h3 + p { margin-top: 4px; }
 .tag { display: inline-block; font-size: .75rem; padding: 1px 7px; border-radius: 999px; background: var(--tan); color: var(--soft); margin-left: 4px; vertical-align: 1px; }
 
 /* Status pills: always words, never color alone */
