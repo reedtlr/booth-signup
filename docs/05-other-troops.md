@@ -62,5 +62,5 @@ share booths should be in one Sheet.
 * Troop name, as families should see it.
 * Leader names and emails.
 * The family list: contact name, email or mobile number, scouts (first name,
-  last initial, grade level), adults (name, phone, registered volunteer or not).
+  last initial, grade level), adults (name, email, phone).
 * The council's Booth Reference Guide ratio numbers.

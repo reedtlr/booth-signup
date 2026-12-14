@@ -35,8 +35,7 @@ a new passcode. Only a salted hash of the passcode is kept in the Sheet. To use
 links alone, set `leader_passcodes` to `no`. The leader pages:
 
 * **Coverage:** the next 14 days. Every shift, for every troop on the booth,
-  in words: Open, Needs 1 more adult, Needs a registered adult, Needs scouts,
-  Covered, Full.
+  in words: Open, Needs 1 more adult, Needs scouts, Covered, Full.
 * **Booths:** add a booth in about a minute (place, full address, date, hours,
   shift length, where it came from, Requested or Confirmed). It splits into
   shifts on its own (1 to 8 hours), or stays one shift for the whole booth.
@@ -47,7 +46,7 @@ links alone, set `leader_passcodes` to `no`. The leader pages:
   share a first name and last initial, leader pages add a family adult's first
   name, like "Ava K. (Dana's family)", so the right girl gets the credit.
 * **Families:** add a family with its scouts (first name, last initial, grade
-  level) and adults (with a registered volunteer checkbox). Copy, email or
+  level) and adults (name, email, mobile number). Copy, email or
   text each family its link, or make a new link if one gets shared by mistake.
 * **Texts:** the texts to send today (see below).
 * **Totals:** shifts and hours for each scout this season.
@@ -129,8 +128,7 @@ On the Settings tab of the Sheet. The ones to check first:
 | --- | --- | --- |
 | `site_url` | (blank) | The page's address, ending in a slash. Used in links and emails. |
 | `default_scouts_max` | 3 | Scout spots per troop per shift, for new booths. |
-| `default_adults_min` | 2 | Adults each troop needs on a shift. |
-| `registered_adults_min` | 1 | How many of those must be registered volunteers. |
+| `default_adults_min` | 2 | Adults each troop needs on a shift. Parents and guardians count. |
 | `drop_cutoff_hours` | 24 | Families drop online until this many hours before. |
 | `fair_share_until` | (blank) | Optional date. Before it, each scout gets at most `fair_share_weekend_max` weekend shifts (families only; leaders can still place anyone). |
 | `require_family_adult` | no | yes: a family signing up a scout must bring one of its own adults. |

@@ -209,13 +209,13 @@ test('full round trip through a fake Google Sheet', () => {
   const fam = t.post({ action: 'admin.family.save', token: A, data: {
     contact_name: '-Rivera+', email: 'rivera@example.com', phone: '+1 555 0101',
     scouts: [{ first_name: 'Maya', last_initial: 'R', grade_level: 'Brownie' }],
-    adults: [{ first_name: 'Sam', last_name: 'Rivera', phone: '0555', registered_volunteer: true }]
+    adults: [{ first_name: 'Sam', last_name: 'Rivera', phone: '0555' }]
   } });
   assert.equal(fam.ok, true, fam.error);
   const famB = t.post({ action: 'admin.family.save', token: B, data: {
     contact_name: 'Jordan Lee', email: 'lee@example.com',
     scouts: [{ first_name: 'Nora', last_initial: 'L', grade_level: 'Junior' }],
-    adults: [{ first_name: 'Jordan', last_name: 'Lee', registered_volunteer: true }]
+    adults: [{ first_name: 'Jordan', last_name: 'Lee' }]
   } });
   assert.equal(famB.ok, true, famB.error);
   const fRow = rowsAsObjects(t.sheet('Families'))[0];
@@ -368,7 +368,7 @@ test('the quick copy: reads skip the Sheet, changes always read it', () => {
   const fam = t.post({ action: 'admin.family.save', token: A, data: {
     contact_name: 'Tran', email: 'tran@example.com', contact_pref: 'email',
     scouts: [{ first_name: 'Ella', last_initial: 'T', grade_level: 'Junior' }],
-    adults: [{ first_name: 'Kim', last_name: 'Tran', phone: '9105550102', registered_volunteer: true }]
+    adults: [{ first_name: 'Kim', last_name: 'Tran', phone: '9105550102' }]
   } });
   assert.equal(fam.ok, true, fam.error);
   assert.equal(FakeSheet.reads, 10, 'one full read of the ten tabs for the change');

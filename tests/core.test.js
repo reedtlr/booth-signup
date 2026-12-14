@@ -92,7 +92,7 @@ test('coverage status words follow the ratio rules', () => {
   const t = fresh();
   const board = t.ok(t.ids.A, 'board');
   const grocery = findBooth(board, 'Sample Grocery');
-  // Rivera: 1 scout and 1 registered adult, default needs 2 adults.
+  // Rivera: 1 scout and 1 adult, default needs 2 adults.
   assert.equal(troopOn(grocery.shifts[0], t.ids.A_ID).status.text, 'Needs 1 more adult');
   assert.equal(troopOn(grocery.shifts[1], t.ids.A_ID).status.text, 'Open');
   const rv = t.hhId(t.ids.A_ID, 'Sam Rivera');
@@ -101,16 +101,23 @@ test('coverage status words follow the ratio rules', () => {
   assert.equal(troopOn(after.shifts[0], t.ids.A_ID).status.text, 'Covered');
 });
 
-test('a registered adult is required when the setting says so', () => {
+test('any two adults cover a booth: parents and guardians count, no registered volunteer needed', () => {
   const t = fresh();
+  // A Sheet set up before this change still has the old setting row. It is ignored.
+  t.db.settings.push({ key: 'registered_adults_min', value: '1', notes: '' });
   const board = t.ok(t.ids.A, 'board');
   const shift = findBooth(board, 'Sample Grocery').shifts[1];
   const kw = t.hhId(t.ids.A_ID, 'Pat Kowalski');
   t.ok(t.ids.A, 'signup', { shift_id: shift.shift_id, scout_ids: [t.scoutsOf(kw)[0]], adult_ids: t.adultsOf(kw) });
   const rv = t.hhId(t.ids.A_ID, 'Sam Rivera');
   t.ok(t.ids.A, 'signup', { shift_id: shift.shift_id, adult_ids: [t.adultsOf(rv)[1]] });
-  const s = troopOn(findBooth(t.ok(t.ids.A, 'board'), 'Sample Grocery').shifts[1], t.ids.A_ID);
-  assert.equal(s.status.text, 'Needs a registered adult');
+  const after = t.ok(t.ids.A, 'board');
+  const s = troopOn(findBooth(after, 'Sample Grocery').shifts[1], t.ids.A_ID);
+  assert.equal(s.status.text, 'Covered');
+  assert.ok(!('registered_adults_min' in after.settings));
+  assert.ok(after.people.adults.every((a) => !('registered' in a)));
+  assert.ok(!Core.TABLES.adults.cols.includes('registered_volunteer'));
+  assert.ok(!Core.DEFAULT_SETTINGS.some((r) => r[0] === 'registered_adults_min'));
 });
 
 test('nobody can be in two places at once', () => {
@@ -244,13 +251,13 @@ test('leaders add and edit families; new links replace old ones', () => {
   const saved = t.ok(t.ids.A, 'admin.family.save', {
     contact_name: 'Robin Park', email: 'park@example.com',
     scouts: [{ first_name: 'June', last_initial: 'park', grade_level: 'Daisy' }],
-    adults: [{ first_name: 'Robin', last_name: 'Park', registered_volunteer: 'yes' }]
+    adults: [{ first_name: 'Robin', last_name: 'Park' }]
   });
   const fam = t.ok(saved.token, 'board');
   assert.deepEqual(fam.me.scouts.map((s) => s.name), ['June P.']);
   const list = t.ok(t.ids.A, 'admin.families').households;
   const park = list.find((h) => h.household_id === saved.household_id);
-  assert.equal(park.adults[0].registered_volunteer, true);
+  assert.equal(park.adults[0].first_name, 'Robin');
   // Remove the scout (inactive) and rename the contact.
   t.ok(t.ids.A, 'admin.family.save', { household_id: park.household_id, contact_name: 'Robin Park-Lee', scouts: [Object.assign({}, park.scouts[0], { active: false })], adults: park.adults });
   assert.equal(t.ok(saved.token, 'board').me.scouts.length, 0);

@@ -42,23 +42,23 @@
     const fam = (token, f) => call(db, env, token, 'admin.family.save', f);
     const rivera = fam(A, { contact_name: 'Sam Rivera', email: 'rivera.family@example.com', phone: '555-0101',
       scouts: [{ first_name: 'Maya', last_initial: 'R', grade_level: 'Brownie' }],
-      adults: [{ first_name: 'Sam', last_name: 'Rivera', phone: '555-0101', registered_volunteer: true }, { first_name: 'Alex', last_name: 'Rivera', phone: '555-0102' }] });
+      adults: [{ first_name: 'Sam', last_name: 'Rivera', phone: '555-0101' }, { first_name: 'Alex', last_name: 'Rivera', phone: '555-0102' }] });
     const tran = fam(A, { contact_name: 'Kim Tran', email: 'tran.family@example.com',
       scouts: [{ first_name: 'Ella', last_initial: 'T', grade_level: 'Brownie' }],
-      adults: [{ first_name: 'Kim', last_name: 'Tran', phone: '555-0103', registered_volunteer: true }] });
+      adults: [{ first_name: 'Kim', last_name: 'Tran', phone: '555-0103' }] });
     fam(A, { contact_name: 'Pat Kowalski', email: 'kowalski.family@example.com', phone: '(910) 555-0104', contact_pref: 'text',
       scouts: [{ first_name: 'Ava', last_initial: 'K', grade_level: 'Brownie' }, { first_name: 'Zoe', last_initial: 'K', grade_level: 'Daisy' }],
       adults: [{ first_name: 'Pat', last_name: 'Kowalski', phone: '555-0104' }] });
     const lee = fam(B, { contact_name: 'Jordan Lee', email: 'lee.family@example.com', phone: '(910) 555-0201', contact_pref: 'both',
       scouts: [{ first_name: 'Nora', last_initial: 'L', grade_level: 'Junior' }],
-      adults: [{ first_name: 'Jordan', last_name: 'Lee', phone: '555-0201', registered_volunteer: true }] });
+      adults: [{ first_name: 'Jordan', last_name: 'Lee', phone: '555-0201' }] });
     fam(B, { contact_name: 'Chris Okafor', email: 'okafor.family@example.com',
       scouts: [{ first_name: 'Ivy', last_initial: 'O', grade_level: 'Junior' }],
-      adults: [{ first_name: 'Chris', last_name: 'Okafor', phone: '555-0202', registered_volunteer: true }] });
+      adults: [{ first_name: 'Chris', last_name: 'Okafor', phone: '555-0202' }] });
     // The same parent with an older scout in the sister troop.
     const riveraB = fam(B, { contact_name: 'Sam Rivera', email: 'rivera.family@example.com',
       scouts: [{ first_name: 'Lucia', last_initial: 'R', grade_level: 'Junior' }],
-      adults: [{ first_name: 'Sam', last_name: 'Rivera', phone: '555-0101', registered_volunteer: true }] });
+      adults: [{ first_name: 'Sam', last_name: 'Rivera', phone: '555-0101' }] });
 
     const now = env.nowIn('America/New_York');
     const booth = (token, f) => call(db, env, token, 'admin.booth.save', f).booth_id;
