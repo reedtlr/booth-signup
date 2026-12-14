@@ -8,7 +8,8 @@ rosters, and mark who came for the Smart Booth Divider.
 It works for one troop or several. Two troops can also share a **joint
 booth**, with their own scout and adult spots on every shift.
 
-Not affiliated with Girl Scouts of the USA or any council.
+Free to use, copy and change under the [MIT license](LICENSE). Not affiliated
+with Girl Scouts of the USA or any council.
 
 ## Demo
 
