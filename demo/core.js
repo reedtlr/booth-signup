@@ -51,7 +51,7 @@ var Core = (function () {
     ['email_leaders_on_new_adult', 'yes', 'yes: email the troop contact when a family adds an adult.'],
     ['reminder_days_before', '1', 'How many days before a shift the reminder email goes out.'],
     ['reminder_hour', '17', 'Hour of the day (0 to 23) the daily reminder emails go out. Run Turn on daily reminders again after changing it.'],
-    ['days_ahead_admin', '14', 'How many days ahead the leader Coverage page shows.'],
+    ['days_ahead_admin', '28', 'How many days ahead the leader Coverage page lists. If nothing is booked that soon, it shows the next booth.'],
     ['leader_passcodes', 'yes', 'yes: a leader link also needs the leader\'s passcode, asked for once on each phone or computer. Make or reset one with Booth sign-up > New leader passcode.']
   ];
 
@@ -472,7 +472,7 @@ var Core = (function () {
       settings: {
         shift_minutes: int(s.shift_minutes, 120), default_scouts_max: int(s.default_scouts_max, 3),
         default_adults_min: int(s.default_adults_min, 2), default_adults_max: int(s.default_adults_max, 2),
-        days_ahead_admin: int(s.days_ahead_admin, 14), drop_cutoff_hours: int(s.drop_cutoff_hours, 24),
+        days_ahead_admin: int(s.days_ahead_admin, 28), drop_cutoff_hours: int(s.drop_cutoff_hours, 24),
         site_url: str(s.site_url), api_id: str(s.api_id),
         timezone: str(s.timezone), families_edit_adults: yes(s.families_edit_adults)
       },
@@ -803,8 +803,21 @@ var Core = (function () {
         })
       };
     });
-    list.sort(function (a, b) { return (a.active === b.active ? 0 : a.active ? -1 : 1) || (a.contact_name.toLowerCase() < b.contact_name.toLowerCase() ? -1 : 1); });
+    list.sort(function (a, b) {
+      var ka = lastNameKey(a.contact_name), kb = lastNameKey(b.contact_name);
+      return (a.active === b.active ? 0 : a.active ? -1 : 1) || (ka < kb ? -1 : ka > kb ? 1 : 0);
+    });
     return { households: list, grade_levels: GRADE_LEVELS };
+  }
+
+  // Families sort by last name, the way leaders think of them ("the Riveras"):
+  // the last word of the contact name, skipping Jr., III or a trailing "family",
+  // then the whole name to break ties.
+  function lastNameKey(name) {
+    var words = str(name).toLowerCase().replace(/[.,]/g, ' ').split(/\s+/).filter(Boolean);
+    var full = words.join(' ');
+    while (words.length > 1 && /^(jr|sr|ii|iii|iv|family|household)$/.test(words[words.length - 1])) words.pop();
+    return (words.length ? words[words.length - 1] : '') + '|' + full;
   }
 
   var EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;

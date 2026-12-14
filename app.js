@@ -235,7 +235,7 @@
     const key = (S.cur ? S.cur.k : '') + '|' + r.name + '|' + r.id;
     const changed = key !== S.lastRoute;
     S.lastRoute = key;
-    if (changed) { S.open = {}; window.scrollTo(0, 0); }
+    if (changed) { S.open = {}; S.cal.day = ''; window.scrollTo(0, 0); }
     renderChrome();
     if (r.name === 'demo') return renderDemoHome();
     if (!S.cur) return renderWelcome();
@@ -696,8 +696,14 @@
   function renderCoverage(b) {
     S.board = b;
     S.redraw = () => renderCoverage(b);
-    const days = b.settings.days_ahead_admin, limit = addDays(b.now.slice(0, 10), days);
-    const booths = b.booths.filter((x) => x.date <= limit);
+    const today = b.now.slice(0, 10), days = b.settings.days_ahead_admin, limit = addDays(today, days);
+    const span = days % 7 === 0 ? plural(days / 7, 'week') : plural(days, 'day');
+    let booths = b.booths.filter((x) => x.date <= limit), later = false;
+    // Nothing booked that soon: show the next booth day, however far out it is.
+    if (!booths.some((x) => x.status !== 'cancelled')) {
+      const next = b.booths.find((x) => x.date > limit && x.status !== 'cancelled');
+      if (next) { later = true; booths = booths.concat(b.booths.filter((x) => x.date === next.date)); }
+    }
     let need = 0, ok = 0, requested = 0;
     booths.forEach((bo) => {
       if (bo.status === 'requested') requested++;
@@ -708,12 +714,16 @@
         if (t.status.code === 'ok') ok++; else need++;
       });
     });
-    let h = `<h1>Coverage</h1><p class="sub">${esc(b.troop.label)}, the next ${days} days.</p>
+    let h = `<h1>Coverage</h1><p class="sub">${esc(b.troop.label)}, ${later ? 'the next booth' : 'the next ' + span}.</p>
       <div class="summary"><div class="stat"><b>${need}</b>${need === 1 ? 'shift needs' : 'shifts need'} people</div>
       <div class="stat"><b>${ok}</b>covered</div><div class="stat"><b>${requested}</b>requested, not confirmed</div></div>`;
-    if (!booths.length) h += `<div class="empty">No booths in the next ${days} days. <a href="#/booth-new">Add a booth</a></div>`;
+    if (b.booths.length) h += calendar(today, leaderDays(b), 'leader');
+    if (!b.booths.length) h += '<div class="empty">No booths yet. <a href="#/booth-new">Add a booth</a></div>';
+    else if (later && !S.cal.day) h += `<p class="small muted">Nothing is booked in the next ${span}, so here’s the next booth.</p>`;
+    // A day picked on the calendar shows that day, even past the usual range.
+    const list = S.cal.day ? b.booths.filter((x) => x.date === S.cal.day) : booths;
     let last = '';
-    booths.forEach((bo) => {
+    list.forEach((bo) => {
       if (bo.date !== last) { h += `<div class="date-head">${esc(bo.date_text)}</div>`; last = bo.date; }
       h += boothCard(b, bo, true);
     });
