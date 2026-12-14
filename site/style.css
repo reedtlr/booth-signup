@@ -121,6 +121,9 @@ input[type=text], input[type=email], input[type=tel], input[type=date], input[ty
 }
 textarea { min-height: 70px; }
 input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3px solid #F0A868; outline-offset: 1px; }
+/* The page moves focus to the main area after each change, so screen readers
+   start there. It isn't something to click, so no outline. */
+#app:focus { outline: none; }
 .grid { display: grid; gap: 0 12px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 .check { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-weight: 500; }
 .check input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--caramel); }

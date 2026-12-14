@@ -396,7 +396,9 @@
     h += `<label class="check"><input type="checkbox" data-change="only-open"${S.onlyOpen ? ' checked' : ''}> Only show shifts with open spots</label>`;
     h += familyBooths(b);
     h += contactCard(b);
-    h += `<p class="small muted">Questions? ${contactSentence(b.troop, 'Contact')}.</p>`;
+    // A leader opening their own family's link doesn't need to be told to email themselves.
+    const ownContact = !!me.email && me.email.toLowerCase() === String(b.troop.contact_email || '').toLowerCase();
+    if (!ownContact) h += `<p class="small muted">Questions? ${contactSentence(b.troop, 'Contact')}.</p>`;
     app.innerHTML = h;
   }
 

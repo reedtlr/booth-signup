@@ -361,7 +361,7 @@ test('cancel and notify: the box says who gets an email, and nothing changes unt
   assert.equal(m.to, 'rivera.family@example.com');
   assert.match(m.subject, /^Booth cancelled: Sat, .+ at Sample Grocery$/);
   assert.match(m.body, /is cancelled\./);
-  assert.match(m.body, /Note from Sam Rivera: The store asked us not to come today/);
+  assert.match(m.body, /Note from Alex Morgan: The store asked us not to come today/);
   assert.match(m.body, /Your family was signed up for:\n10:00 AM to 12:00 PM: Maya R\., Sam R\./);
   // The group chat message has no names and no links.
   assert.match(r.message, /^Troop 1111: the cookie booth on Sat, .+ at Sample Grocery \(100 Main St, Sampletown, NC 28000\) is cancelled\. The store asked us not to come today\. /);
@@ -431,7 +431,7 @@ test('leader passcodes: needed for leader links only, counted and locked by the 
   assert.equal(call(ids.A, 'board').code, 'passcode_locked');
   assert.equal(call(ids.B, 'board').ok, true, 'the other troop is not affected');
 
-  const out = Core.newLeaderPasscode(db, env, { troop_label: 'Troop 1111', name: 'Sam Rivera', passcode: '112233' });
+  const out = Core.newLeaderPasscode(db, env, { troop_label: 'Troop 1111', name: 'Alex Morgan', passcode: '112233' });
   apply(out);
   assert.equal(out.passcode, '112233');
   assert.equal(call(ids.A, 'board').code, 'passcode_wrong');

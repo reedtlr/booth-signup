@@ -10,7 +10,9 @@
 (function () {
   'use strict';
 
-  const STORE = 'booth-signup.demo.v1';
+  // v2: the made-up leaders got names no made-up parent has (Dec 2026).
+  const STORE = 'booth-signup.demo.v2';
+  try { localStorage.removeItem('booth-signup.demo.v1'); } catch (e) { /* nothing to clear */ }
   // The demo's booths are dated from the day it starts, so after a week most of
   // them are in the past. Start over with fresh dates then.
   const FRESH_DAYS = 6;
