@@ -34,8 +34,8 @@
     set('site_url', opts.siteUrl || 'http://localhost:8790/');
     set('site_title', 'Cookie booth sign-up (demo)');
 
-    const a = Core.addTroop(db, env, { label: 'Troop 1111', admin_name: 'Sam Rivera', admin_email: 'tcc.1111@example.com', passcode: DEMO_PASSCODE });
-    const b = Core.addTroop(db, env, { label: 'Troop 2222', admin_name: 'Jordan Lee', admin_email: 'tcc.2222@example.com', passcode: DEMO_PASSCODE });
+    const a = Core.addTroop(db, env, { label: 'Troop 1111', admin_name: 'Alex Morgan', admin_email: 'tcc.1111@example.com', passcode: DEMO_PASSCODE });
+    const b = Core.addTroop(db, env, { label: 'Troop 2222', admin_name: 'Casey Brooks', admin_email: 'tcc.2222@example.com', passcode: DEMO_PASSCODE });
     const A = a.admin.token, B = b.admin.token;
     const A_ID = a.troop.troop_id, B_ID = b.troop.troop_id;
 
