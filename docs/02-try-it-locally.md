@@ -16,11 +16,11 @@ Open http://localhost:8790/. The home page lists demo links:
 
 | Link | Try |
 | --- | --- |
-| Leader, Troop 1111 | Coverage, add a booth, tick Troop 2222 to make it joint, roster, Came and No show |
+| Leader, Troop 1111 | Coverage, add a booth, tick Troop 2222 to make it joint, roster, Came and No show, Cancel and notify |
 | Leader, Troop 2222 | The sister troop's view of the same joint booths: own spots only, can't edit the host's booth |
 | Family, Troop 1111 (Rivera) | Sign up, drop, Add to calendar, How we reach you |
 | Family, Troop 2222 (Rivera, same parent) | The link switcher at the top: one parent, two troops |
-| Family, Troop 2222 (Lee) | A family who chose email and text |
+| Family, Troop 2222 (Lee) | A joint booth from the other troop's side |
 
 Opening a second link in the same browser saves both; switch with the menu at
 the top right.

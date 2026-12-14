@@ -16,7 +16,8 @@ Families see:
   last initial) and what it still needs. One step signs up a scout and the
   adult coming with her, or several. Sisters signed up together each take
   their own scout spot and get their own hours and Smart Booth Divider credit.
-* **How we reach you:** email, text, or both (see below).
+* **How we reach you:** the family's email address, which they can change
+  (see below).
 
 Families can drop a shift online until `drop_cutoff_hours` before it starts
 (24 by default). After that the page tells them to contact the troop cookie
@@ -46,14 +47,26 @@ links alone, set `leader_passcodes` to `no`. The leader pages:
   share a first name and last initial, leader pages add a family adult's first
   name, like "Ava K. (Dana's family)", so the right girl gets the credit.
 * **Families:** add a family with its scouts (first name, last initial, grade
-  level) and adults (name, email, mobile number). Copy, email or
-  text each family its link, or make a new link if one gets shared by mistake.
-* **Texts:** the texts to send today (see below).
+  level) and adults (name, email, mobile number). Copy or email each family
+  its link (Copy link also works for a private text from your own phone), or
+  make a new link if one gets shared by mistake. A family with no email shows
+  a **No email** tag: it gets no confirmations, reminders or booth changes.
 * **Totals:** shifts and hours for each scout this season.
 
 Once a booth has sign-ups, its date and times are locked (so nobody's shift
-moves under them). Cancel it and add a new one instead; cancelling emails the
-families on it.
+moves under them). Cancel it and add a new one instead.
+
+**Cancel and notify**, on a booth's roster, is for a booth that falls through,
+even at short notice. It first opens an "are you sure" box that changes
+nothing: the booth, how many families are signed up, which of your families get
+an email, and any family with no email on file, with a phone number to call.
+Add a note if you like ("The store asked us not to come today"). **Yes, cancel
+and email** cancels the booth and emails those families right away, even if
+`email_confirmations` is off. **Keep the booth** (or Esc) closes the box. On a
+joint booth the partner troop's contact gets an email too, and the box shows
+only counts for the partner troop's families. Afterwards the box offers a
+short message for your troop group chat, with no names or links, to copy and
+paste.
 
 ## Joint booths
 
@@ -73,26 +86,18 @@ The host troop adds the booth and ticks the partner troop. Then on every shift:
 Joint booths work between troops in the **same** sign-up (the same Google
 Sheet). See [05-other-troops.md](05-other-troops.md).
 
-## Email and text
+## Email
 
-Each family picks **email, text, or both** for booth reminders and changes.
-Leaders set it on the family's page, and families can change it themselves.
+The sign-up reaches families by email only. Families see their address on
+their page and can change it; leaders set it on the Families page.
 
-* **Email** goes out on its own: a confirmation when they sign up, a notice if
-  a booth is cancelled, and a reminder the day before their shift (once
-  daily reminders are turned on from the Sheet menu).
-* **Text** is sent by a leader, from their own phone, for free. The leader
-  **Texts** page lists every reminder and cancellation for text families, with
-  the message already written. Tap Text, the phone's messages app opens with
-  the message filled in, press send.
+* **A confirmation** when they sign up (setting `email_confirmations`).
+* **A reminder** before their shift, once daily reminders are turned on from
+  the Sheet menu (settings `reminder_days_before` and `reminder_hour`).
+* **A notice right away** if a leader cancels a booth they signed up for.
 
-Why not automatic texts? Sending texts from a website costs money and needs
-carrier registration: services like Twilio or AWS charge about a cent a text
-plus a monthly number fee, and US carriers now require the sender to register
-first, which takes days to weeks. The free trick of emailing a phone's text
-address is gone: T-Mobile and AT&T shut theirs off, and Verizon is shutting
-down by March 2027. Automatic texts could be added later if leaders find the
-Texts page too much work.
+News for the whole troop goes wherever the troop already talks, such as a
+group chat. Never paste a family's private link in a group chat.
 
 Google sends emails from the Google account that owns the Sheet, with the
 troop contact as the reply-to address. A free Google account can email about
@@ -103,7 +108,7 @@ troop contact as the reply-to address. A free Google account can email about
 Add `#demo` to the site's address to try everything with two made-up troops
 (1111 and 2222) that share booths, and a few made-up families. It runs the same
 rules as the real sign-up, inside the browser: nothing goes to Google, no email
-or text is sent, and changes stay on that device until "Start the demo over".
+is sent, and changes stay on that device until "Start the demo over".
 It is the easiest thing to send a leader who is curious.
 
 ## Privacy

@@ -14,10 +14,8 @@
 
   const CFG = window.BOOTH_CONFIG || {};
   const STORE = 'booth-signup.links.v1';
-  const DONE = 'booth-signup.texts-done.v1';
   const GRADES = ['Daisy', 'Brownie', 'Junior', 'Cadette', 'Senior', 'Ambassador'];
   const SOURCES = { troop: 'Troop secured', lottery: 'Council lottery', fcfs: 'First come first serve', other: 'Other' };
-  const PREFS = { email: 'Email', text: 'Text', both: 'Email and text' };
   const app = document.getElementById('app');
   // The deploy adds the version to app.js's address (app.js?v=1a2b3c4d). The
   // demo's files get the same version, so phones never mix old and new code.
@@ -58,7 +56,8 @@
   const BOOTH_PILLS = { requested: 'Requested', confirmed: 'Confirmed', cancelled: 'Cancelled' };
   const boothPill = (st) => `<span class="pill ${BOOTH_PILLS[st] ? st : 'requested'}">${BOOTH_PILLS[st] || 'Requested'}</span>`;
   const scoutLabel = (s) => s.first_name + (s.last_initial ? ' ' + s.last_initial + '.' : '');
-  const smsHref = (phone, body) => 'sms:' + String(phone).replace(/[^\d+]/g, '') + '?&body=' + encodeURIComponent(body);
+  const telLink = (phone) => `<a href="tel:${esc(String(phone).replace(/[^\d+]/g, ''))}">${esc(phone)}</a>`;
+  const familiesText = (n) => n + (n === 1 ? ' family' : ' families');
   const numField = (name, label, v) => `<label class="field">${label}<input type="number" name="${name}" min="0" max="30" inputmode="numeric" value="${esc(v)}"></label>`;
 
   let toastTimer;
@@ -191,7 +190,7 @@
     const parts = location.hash.replace(/^#\/?/, '').split('/');
     return { name: parts[0] || '', id: decodeURIComponent(parts[1] || '') };
   }
-  const TAB_OF = { '': 'coverage', coverage: 'coverage', booths: 'booths', booth: 'booths', 'booth-new': 'booths', 'booth-edit': 'booths', families: 'families', 'family-new': 'families', 'family-edit': 'families', texts: 'texts', totals: 'totals' };
+  const TAB_OF = { '': 'coverage', coverage: 'coverage', booths: 'booths', booth: 'booths', 'booth-new': 'booths', 'booth-edit': 'booths', families: 'families', 'family-new': 'families', 'family-edit': 'families', totals: 'totals' };
 
   function renderChrome() {
     const demoHome = parseRoute().name === 'demo';
@@ -207,7 +206,7 @@
     const tabs = document.getElementById('tabs');
     if (!demoHome && S.cur && S.cur.role === 'admin') {
       const cur = TAB_OF[parseRoute().name];
-      tabs.innerHTML = [['coverage', 'Coverage'], ['booths', 'Booths'], ['families', 'Families'], ['texts', 'Texts'], ['totals', 'Totals']]
+      tabs.innerHTML = [['coverage', 'Coverage'], ['booths', 'Booths'], ['families', 'Families'], ['totals', 'Totals']]
         .map(([k, l]) => `<a href="#/${k}"${cur === k ? ' aria-current="page"' : ''}>${l}</a>`).join('');
       tabs.hidden = false;
     } else {
@@ -276,7 +275,6 @@
         S.families = f;
         return () => renderFamilyForm(f.households.find((h) => h.household_id === r.id) || null, true);
       }
-      case 'texts': { const t = await api('admin.texts'); return () => renderTexts(t); }
       case 'totals': { const t = await api('admin.totals'); await needMeta(); return () => renderTotals(t); }
       default: return () => { location.hash = '#/'; };
     }
@@ -305,9 +303,9 @@
     const buttons = (leaders) => people.filter(({ l }) => !!l.p === leaders)
       .map(({ l, i }) => `<button type="button" class="${leaders ? 'primary' : ''}" data-act="demo-as" data-i="${i}">${esc(l.label)}</button>`).join('');
     app.innerHTML = `<h1>Try the booth sign-up</h1>
-      <p>This demo has two made-up troops, 1111 and 2222, that share some booths, and a few made-up families. It runs only on this phone or computer: nothing goes to Google, no email or text is sent, and no real family is in it.</p>
+      <p>This demo has two made-up troops, 1111 and 2222, that share some booths, and a few made-up families. It runs only on this phone or computer: nothing goes to Google, no email is sent, and no real family is in it.</p>
       <h2>See what a troop leader sees</h2>
-      <p class="small muted">Coverage for the next two weeks, booths and rosters, families, texts to send, and totals.</p>
+      <p class="small muted">Coverage for the next two weeks, booths and rosters, families, and totals. Try cancelling a booth to see the “are you sure” box.</p>
       <div class="row">${buttons(true)}</div>
       <p class="small muted">Real leader links also ask for a six-digit passcode the first time on each phone. The demo fills it in for you.</p>
       <h2>See what a family sees</h2>
@@ -329,6 +327,7 @@
   }
 
   function renderBadLink() {
+    closeModal();
     S.redraw = null;
     app.innerHTML = `<h1>This link isn’t working</h1>
       <p>It may have been replaced with a new one. Ask your troop cookie coordinator to send you a new link.</p>
@@ -342,6 +341,7 @@
   // saved with the link. A passcode the sign-up rejects is forgotten at once, so a
   // stale one can't use up tries.
   function renderPasscode(e) {
+    closeModal();
     S.redraw = null;
     if (e.code === 'passcode_wrong' && S.cur) { delete S.cur.p; saveLinks(); }
     const canTry = e.code === 'passcode_needed' || e.code === 'passcode_wrong';
@@ -393,7 +393,7 @@
     h += '<h2>Your shifts</h2>' + (mine.length ? mine.map((m) => yourShift(b, m)).join('') : '<div class="empty">Nothing yet. Pick a shift below.</div>');
     h += `<h2>Pick a shift</h2><label class="check"><input type="checkbox" data-change="only-open"${S.onlyOpen ? ' checked' : ''}> Only show shifts with open spots</label>`;
     h += familyBooths(b);
-    h += contactPrefs(b);
+    h += contactCard(b);
     h += `<p class="small muted">Questions? ${contactSentence(b.troop, 'Contact')}.</p>`;
     app.innerHTML = h;
   }
@@ -475,19 +475,16 @@
     </form>`;
   }
 
-  function contactPrefs(b) {
+  function contactCard(b) {
     const me = b.me;
-    const how = { email: 'email to ' + (me.email || '(no email yet)'), text: 'text to ' + (me.phone || '(no number yet)'), both: 'email to ' + me.email + ' and text to ' + me.phone }[me.contact_pref];
     if (!S.open.contact) {
-      return `<div class="card"><h2>How we reach you</h2><p>Booth reminders and changes come by ${esc(how)}.</p>
-        <button type="button" class="small" data-act="open" data-key="contact">Change</button></div>`;
+      return `<div class="card"><h2>How we reach you</h2><p>${me.email ? `Booth confirmations, reminders and changes come by email to ${esc(me.email)}.` : 'We don’t have an email address for your family yet, so you won’t get booth reminders or changes. Add one here.'}</p>
+        <button type="button" class="small" data-act="open" data-key="contact">${me.email ? 'Change' : 'Add an email'}</button></div>`;
     }
-    const radio = (v) => `<label class="check"><input type="radio" name="contact_pref" value="${v}"${me.contact_pref === v ? ' checked' : ''}> ${PREFS[v]}</label>`;
     return `<div class="card"><h2>How we reach you</h2>
       <form data-form="contact" data-key="contact">
-        <fieldset><legend>Booth reminders and changes by</legend>${radio('email')}${radio('text')}${radio('both')}</fieldset>
-        <label class="field">Email<input type="email" name="email" maxlength="120" autocomplete="email" value="${esc(me.email)}"></label>
-        <label class="field">Mobile number<span class="hint">Texts come from a troop leader’s phone.</span><input type="tel" name="phone" maxlength="30" autocomplete="tel" value="${esc(me.phone)}"></label>
+        <label class="field">Email<span class="hint">Booth confirmations, reminders and changes come here.</span><input type="email" name="email" required maxlength="120" autocomplete="email" value="${esc(me.email)}"></label>
+        <label class="field">Mobile number<span class="hint">Only your troop leaders see it.</span><input type="tel" name="phone" maxlength="30" autocomplete="tel" value="${esc(me.phone)}"></label>
         <div class="form-error" hidden></div>
         <div class="row"><button type="submit" class="primary">Save</button><button type="button" data-act="close" data-key="contact">Cancel</button></div>
       </form></div>`;
@@ -595,7 +592,7 @@
       ${bo.notes ? `<div class="note">${esc(bo.notes)}</div>` : ''}
       <div class="row no-print"><button type="button" data-act="print">Print roster</button>
       ${bo.can_edit
-        ? `<a class="btn" href="#/booth-edit/${encodeURIComponent(bo.booth_id)}">Edit booth</a>${bo.status !== 'cancelled' ? `<button type="button" class="danger" data-act="cancel-booth" data-id="${esc(bo.booth_id)}">Cancel booth</button>` : ''}`
+        ? `<a class="btn" href="#/booth-edit/${encodeURIComponent(bo.booth_id)}">Edit booth</a>${bo.status !== 'cancelled' ? `<button type="button" class="danger" data-act="cancel-booth" data-id="${esc(bo.booth_id)}">Cancel and notify</button>` : ''}`
         : `<span class="small muted">Only ${esc(bo.host_label)} can edit or cancel this booth.</span>`}</div>`;
     if (!bo.shifts.length) h += '<div class="empty">This booth has no shifts.</div>';
     bo.shifts.forEach((s) => { h += `<section class="card"><h2>${esc(s.time_text)}</h2>${s.troops.map((t) => rosterTroop(b, bo, s, t)).join('')}</section>`; });
@@ -768,14 +765,10 @@
       `Thanks,\n${S.meta ? S.meta.admin.name : ''}`;
     return 'mailto:' + String(h.email || '').replace(/[?&#\s]/g, '') + '?subject=' + encodeURIComponent(S.cur.troop + ' cookie booth sign-up link') + '&body=' + encodeURIComponent(body);
   }
-  function linkSms(h, link) {
-    return smsHref(h.phone, `Hi ${firstName(h.contact_name)}, here is your family’s private link for ${S.cur.troop} cookie booth sign-ups: ${link} Please keep it within your family.`);
-  }
   function linkButtons(h, small) {
     const link = familyLink(h.token), c = small ? ' small' : '';
     return `<button type="button" class="${c.trim()}" data-act="copy" data-text="${esc(link)}">Copy link</button>` +
-      (h.email ? `<a class="btn${c}" href="${esc(linkEmail(h, link))}">Email link</a>` : '') +
-      (h.phone ? `<a class="btn${c}" href="${esc(linkSms(h, link))}">Text link</a>` : '');
+      (h.email ? `<a class="btn${c}" href="${esc(linkEmail(h, link))}">Email link</a>` : '');
   }
 
   function renderFamilies(f) {
@@ -797,7 +790,7 @@
       h += `<div class="card${hh.active ? '' : ' cancelled'}"><div class="card-head"><div>
           <div class="place">${esc(hh.contact_name)}${hh.active ? '' : ' <span class="tag">inactive</span>'}</div>
           <div class="small muted">${[hh.email, hh.phone].filter(Boolean).map(esc).join(' · ')}</div>
-          <div class="small">Updates by ${esc((PREFS[hh.contact_pref] || 'Email').toLowerCase())}</div></div>
+          ${hh.email ? '' : '<div class="small"><span class="tag">No email</span> Gets no confirmations, reminders or booth changes.</div>'}</div>
           <a class="btn small" href="#/family-edit/${encodeURIComponent(hh.household_id)}">Edit</a></div>
         <p class="small"><b>Scouts:</b> ${scoutsText || '<span class="muted">none</span>'}</p>
         <p class="small"><b>Adults:</b> ${adultsText || '<span class="muted">none</span>'}</p>
@@ -828,17 +821,15 @@
     S.redraw = null;
     if (editing && !hh) { app.innerHTML = '<p><a href="#/families">Back to families</a></p><div class="empty">That family isn’t in your troop.</div>'; return; }
     const isNew = !hh;
-    const v = hh || { contact_name: '', email: '', phone: '', contact_pref: 'email', active: true, scouts: [{}], adults: [{}] };
-    const radio = (val) => `<label class="check"><input type="radio" name="contact_pref" value="${val}"${v.contact_pref === val ? ' checked' : ''}> ${PREFS[val]}</label>`;
+    const v = hh || { contact_name: '', email: '', phone: '', active: true, scouts: [{}], adults: [{}] };
     app.innerHTML = `<p><a href="#/families">Back to families</a></p><h1>${isNew ? 'Add a family' : 'Edit family'}</h1>
       <form data-form="family" data-id="${esc(hh ? hh.household_id : '')}">
         <fieldset><legend>Family contact</legend>
           <label class="field">Name<input type="text" name="hh_name" required maxlength="80" value="${esc(v.contact_name)}"></label>
           <div class="grid">
-            <label class="field">Email<input type="email" name="hh_email" maxlength="120" value="${esc(v.email)}"></label>
-            <label class="field">Mobile number<input type="tel" name="hh_phone" maxlength="30" value="${esc(v.phone)}"></label>
+            <label class="field">Email<span class="hint">Confirmations, reminders and booth changes go here.</span><input type="email" name="hh_email" maxlength="120" value="${esc(v.email)}"></label>
+            <label class="field">Mobile number<span class="hint">For leaders only.</span><input type="tel" name="hh_phone" maxlength="30" value="${esc(v.phone)}"></label>
           </div>
-          <p class="small"><b>Booth reminders and changes by</b></p>${radio('email')}${radio('text')}${radio('both')}
           ${isNew ? '' : `<label class="check"><input type="checkbox" name="hh_active"${v.active ? ' checked' : ''}> Active. Uncheck if the family left the troop; their link stops working.</label>`}
         </fieldset>
         <h2>Scouts</h2><p class="small muted">First name and last initial only.</p>
@@ -861,35 +852,7 @@
     }).filter((o) => o[kind + '_id'] || o.first_name || o.last_name || o.last_initial);
   }
 
-  // ---------- leaders: texts and totals ----------
-
-  function doneMap() { try { return JSON.parse(localStorage.getItem(DONE) || '{}'); } catch (e) { return {}; } }
-  function saveDone(d) {
-    const cutoff = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-    Object.keys(d).forEach((k) => { if (d[k] < cutoff) delete d[k]; });
-    try { localStorage.setItem(DONE, JSON.stringify(d)); } catch (e) { /* ignore */ }
-  }
-
-  function renderTexts(t) {
-    S.redraw = () => renderTexts(t);
-    const done = doneMap();
-    let h = `<h1>Texts to send</h1>
-      <p class="sub">For families who asked for texts. Tap <b>Text</b> to open your phone’s messages app with the message filled in, then press send. Texts go out from your own number.</p>
-      <p class="small muted">Reminders show up here ${t.reminder_days_before === 1 ? 'the day' : t.reminder_days_before + ' days'} before each shift. Families who chose email get their reminders by email on their own. Tick Sent to keep track on this device.</p>`;
-    if (!t.texts.length) h += '<div class="empty">Nothing to send right now.</div>';
-    t.texts.forEach((x) => {
-      const sent = !!done[x.key];
-      h += `<div class="card${sent ? ' cancelled' : ''}"><div class="card-head"><div>
-          <div class="place">${esc(x.contact_name)}</div>
-          <div class="small muted">${esc(x.phone)} · ${esc(x.when)}, ${esc(x.place_name)}</div></div>
-          ${x.kind === 'cancelled' ? '<span class="pill cancelled">Booth cancelled</span>' : '<span class="pill ok">Reminder</span>'}</div>
-        <div class="linkbox">${esc(x.body)}</div>
-        <div class="row"><a class="btn primary" href="${esc(smsHref(x.phone, x.body))}">Text</a>
-          <button type="button" class="small" data-act="copy" data-text="${esc(x.body)}">Copy message</button>
-          <label class="check"><input type="checkbox" data-change="text-done" data-key="${esc(x.key)}"${sent ? ' checked' : ''}> Sent</label></div></div>`;
-    });
-    app.innerHTML = h;
-  }
+  // ---------- leaders: totals ----------
 
   function renderTotals(t) {
     S.redraw = null;
@@ -902,6 +865,66 @@
         </tbody></table></div>`;
     }
     app.innerHTML = h;
+  }
+
+  // ---------- pop-up box ----------
+
+  // One <dialog> reused for every pop-up. showModal() dims the page and keeps
+  // taps inside the box; Esc or "Keep the booth" closes it without doing anything.
+  function modalEl() {
+    let d = document.getElementById('modal');
+    if (!d) {
+      d = document.createElement('dialog');
+      d.id = 'modal';
+      d.className = 'modal';
+      d.setAttribute('aria-labelledby', 'modal-title');
+      d.addEventListener('close', () => {
+        d.innerHTML = '';
+        if (S.modalRefresh) { S.modalRefresh = false; route(); }
+      });
+      document.body.appendChild(d);
+    }
+    return d;
+  }
+  function openModal(html) {
+    const d = modalEl();
+    d.innerHTML = html;
+    if (!d.open) d.showModal();
+    const f = d.querySelector('[data-autofocus]');
+    if (f) f.focus();
+  }
+  function closeModal() { const d = document.getElementById('modal'); if (d && d.open) d.close(); }
+
+  function cancelBox(p) {
+    const yours = p.mine.filter((m) => m.email), missing = p.mine.filter((m) => !m.email);
+    let h = `<h2 id="modal-title">Cancel this booth?</h2>
+      <p><b>${esc(p.place_name)}</b><br>${esc(p.date_text)}, ${esc(p.time_text)}<br><span class="small muted">${esc(p.address)}</span></p>`;
+    if (!p.families) h += '<p>Nobody is signed up, so no emails go out.</p>';
+    else {
+      h += `<p>${familiesText(p.families)} ${p.families === 1 ? 'is' : 'are'} signed up.${p.emailed ? ` ${p.emailed === p.families ? (p.families === 1 ? 'It gets' : 'Each one gets') : familiesText(p.emailed) + ' get'} an email as soon as you cancel.` : ''}</p>`;
+      if (yours.length) h += `<p class="small"><b>Email goes to:</b> ${yours.map((m) => esc(m.contact_name)).join(', ')}</p>`;
+      if (missing.length) h += `<div class="note"><b>No email on file.</b> Call or text them yourself: ${missing.map((m) => esc(m.contact_name) + (m.phone ? ' ' + telLink(m.phone) : '')).join(', ')}</div>`;
+      p.partners.forEach((t) => { h += `<p class="small"><b>${esc(t.troop)}:</b> ${familiesText(t.families)} signed up. ${esc(t.troop)}’s contact gets an email too.</p>`; });
+    }
+    h += `<form data-form="cancel-booth" data-id="${esc(p.booth_id)}">
+      ${p.families ? `<label class="field">Note (optional)<span class="hint">${p.emailed ? 'Goes in the email, and in a message you can paste in your group chat.' : 'Goes in a message you can paste in your group chat.'} For example: The store asked us not to come today.</span><textarea name="note" maxlength="300" rows="2"></textarea></label>` : ''}
+      <div class="form-error" hidden></div>
+      <div class="row"><button type="submit" class="danger solid" data-busy="Cancelling…">${p.emailed ? 'Yes, cancel and email ' + familiesText(p.emailed) : 'Yes, cancel the booth'}</button>
+        <button type="button" data-act="modal-close" data-autofocus>Keep the booth</button></div>
+    </form>`;
+    return h;
+  }
+
+  function cancelledBox(r) {
+    let h = '<h2 id="modal-title">Booth cancelled</h2>';
+    if (r.emailed) h += `<p>${S.demo ? 'In the real sign-up, ' + familiesText(r.emailed) + ' would get an email now.' : 'Emailed ' + familiesText(r.emailed) + '.'}</p>`;
+    else if (!r.no_email.length) h += '<p>Nobody was signed up, so no emails went out.</p>';
+    if (r.no_email.length) h += `<div class="note"><b>Still to reach (no email on file):</b> ${r.no_email.map((m) => esc(m.contact_name) + (m.phone ? ' ' + telLink(m.phone) : '')).join(', ')}</div>`;
+    if (r.message && (r.emailed || r.no_email.length)) {
+      h += `<h3>For your group chat</h3><p class="small muted">No names or links, so it is safe to paste.</p><div class="linkbox msg">${esc(r.message)}</div>
+        <div class="row"><button type="button" class="small" data-act="copy" data-text="${esc(r.message)}">Copy message</button></div>`;
+    }
+    return h + '<div class="row"><button type="button" class="primary" data-act="modal-close" data-autofocus>Done</button></div>';
   }
 
   // ---------- clicks, changes and forms ----------
@@ -957,12 +980,9 @@
       download('cookie-booth-' + booth.date + '.ics', icsText(booth, shift, names), 'text/calendar');
     },
     print: () => window.print(),
-    'cancel-booth': async (el) => {
-      if (!confirm('Cancel this booth? Families signed up for it get an email, and families who chose texts show up on the Texts page.')) return;
-      await api('admin.booth.cancel', { booth_id: el.dataset.id });
-      toast('Booth cancelled.');
-      await route();
-    },
+    // Asks the server who is signed up first, so the box can say exactly who gets an email.
+    'cancel-booth': async (el) => { openModal(cancelBox(await api('admin.booth.cancel.preview', { booth_id: el.dataset.id }))); },
+    'modal-close': () => closeModal(),
     mark: async (el) => { await api('admin.mark', { signup_id: el.dataset.id, status: el.dataset.status }); await route(); },
     'admin-drop': async (el) => {
       if (!confirm(`Drop ${el.dataset.name} from this shift?`)) return;
@@ -971,7 +991,11 @@
       await route();
     },
     copy: async (el) => {
-      try { await navigator.clipboard.writeText(el.dataset.text); toast('Copied.'); } catch (e) { window.prompt('Copy this:', el.dataset.text); }
+      try {
+        await navigator.clipboard.writeText(el.dataset.text);
+        // A pop-up covers the toast, so a button inside one says it on itself.
+        if (el.closest('dialog')) el.textContent = 'Copied'; else toast('Copied.');
+      } catch (e) { window.prompt('Copy this:', el.dataset.text); }
     },
     'new-link': async (el) => {
       if (!confirm(`Make a new link for ${el.dataset.name}? Their old link stops working right away.`)) return;
@@ -1010,19 +1034,18 @@
       if (!l || l === S.cur) return;
       useLink(l);
       if (location.hash !== '#/') location.hash = '#/'; else route();
-    } else if (what === 'text-done') {
-      const d = doneMap();
-      if (el.checked) d[el.dataset.key] = new Date().toISOString().slice(0, 10); else delete d[el.dataset.key];
-      saveDone(d);
-      el.closest('.card').classList.toggle('cancelled', el.checked);
     }
   });
 
   const checkedValues = (form, name) => [...form.querySelectorAll(`input[name="${name}"]:checked:not(:disabled)`)].map((i) => i.value);
   const field = (form, name) => { const el = form.elements[name]; return el && 'value' in el ? String(el.value).trim() : ''; };
-  const radioValue = (form, name) => { const el = form.querySelector(`input[name="${name}"]:checked`); return el ? el.value : ''; };
 
   const FORMS = {
+    'cancel-booth': async (form) => {
+      const r = await api('admin.booth.cancel', { booth_id: form.dataset.id, note: field(form, 'note') });
+      S.modalRefresh = true;
+      openModal(cancelledBox(r));
+    },
     // Checks the passcode with a quick read before saving it on this device.
     passcode: async (form) => {
       const p = field(form, 'passcode').replace(/\s+/g, '');
@@ -1045,7 +1068,7 @@
       toast(`You’re signed up for ${when}.` + (b.me.emailed ? email : ''));
     },
     contact: async (form) => {
-      const b = await api('family.contact.save', { contact_pref: radioValue(form, 'contact_pref'), email: field(form, 'email'), phone: field(form, 'phone') });
+      const b = await api('family.contact.save', { email: field(form, 'email'), phone: field(form, 'phone') });
       delete S.open.contact;
       renderFamily(b);
       toast('Saved.');
@@ -1086,7 +1109,7 @@
     family: async (form) => {
       const data = {
         household_id: form.dataset.id, contact_name: field(form, 'hh_name'), email: field(form, 'hh_email'), phone: field(form, 'hh_phone'),
-        contact_pref: radioValue(form, 'contact_pref'), scouts: readRows(form, 'scout'), adults: readRows(form, 'adult')
+        scouts: readRows(form, 'scout'), adults: readRows(form, 'adult')
       };
       if (form.elements.hh_active) data.active = form.elements.hh_active.checked;
       const r = await api('admin.family.save', data);

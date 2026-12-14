@@ -223,8 +223,11 @@ test('cancelling a booth emails the families on it and keeps it visible to them'
   const hw = findBooth(t.ok(t.ids.A, 'board'), 'Sample Hardware');
   const out = t.call(t.ids.A, 'admin.booth.cancel', { booth_id: hw.booth_id });
   assert.equal(out.ok, true);
-  assert.equal(out.emails.length, 2, 'one email to each family signed up (both troops)');
-  assert.match(out.emails[0].subject, /Booth cancelled/);
+  const families = out.emails.filter((m) => /^Booth cancelled: /.test(m.subject));
+  assert.deepEqual(families.map((m) => m.to).sort(), ['lee.family@example.com', 'tran.family@example.com'], 'one email to each family signed up (both troops)');
+  const partner = out.emails.filter((m) => /^Joint booth cancelled: /.test(m.subject));
+  assert.deepEqual(partner.map((m) => m.to), ['tcc.2222@example.com'], 'the partner troop contact hears about it too');
+  assert.match(partner[0].body, /1 family from Troop 2222 who signed up got an email/);
   const fam = t.ok(t.familyToken(t.ids.B_ID, 'Jordan Lee'), 'board');
   assert.equal(findBooth(fam, 'Sample Hardware').status, 'cancelled');
   const signup = t.call(t.familyToken(t.ids.A_ID, 'Pat Kowalski'), 'signup', { shift_id: hw.shifts[1].shift_id, scout_ids: t.scoutsOf(t.hhId(t.ids.A_ID, 'Pat Kowalski')) });
@@ -298,46 +301,95 @@ test('links carry the Apps Script id only when a copy shares someone else’s we
   assert.equal(Core.linkFor({ site_url: '' }, 'abc'), '');
 });
 
-test('families pick email, text or both, and can change it themselves', () => {
+test('families hear by email only, and can change their own email', () => {
   const t = fresh();
   const token = t.familyToken(t.ids.A_ID, 'Kim Tran');
-  assert.equal(t.ok(token, 'board').me.contact_pref, 'email', 'email is the default when there is an email address');
-  const noPhone = t.call(token, 'family.contact.save', { contact_pref: 'text', email: 'tran.family@example.com', phone: '' });
-  assert.equal(noPhone.ok, false);
-  assert.match(noPhone.error, /mobile number/);
-  const b = t.ok(token, 'family.contact.save', { contact_pref: 'both', email: 'tran.family@example.com', phone: '910 555 0103' });
-  assert.equal(b.me.contact_pref, 'both');
+  const me = t.ok(token, 'board').me;
+  assert.equal(me.email, 'tran.family@example.com');
+  assert.ok(!('contact_pref' in me));
+  const blank = t.call(token, 'family.contact.save', { email: '', phone: '' });
+  assert.equal(blank.ok, false);
+  assert.match(blank.error, /email address/);
+  const b = t.ok(token, 'family.contact.save', { email: 'kim.tran@example.com', phone: '910 555 0103' });
+  assert.equal(b.me.email, 'kim.tran@example.com');
   assert.equal(b.me.phone, '910 555 0103');
-  assert.equal(t.call(t.ids.A, 'family.contact.save', { contact_pref: 'text' }).ok, false, 'leaders use the Families page');
-  // Leaders set it too.
-  const kw = t.ok(t.ids.A, 'admin.families').households.find((h) => h.contact_name === 'Pat Kowalski');
-  assert.equal(kw.contact_pref, 'text');
+  assert.equal(t.call(t.ids.A, 'family.contact.save', { email: 'x@example.com' }).ok, false, 'leaders use the Families page');
+  assert.ok(t.ok(t.ids.A, 'admin.families').households.every((h) => !('contact_pref' in h)));
+  assert.equal(t.call(t.ids.A, 'admin.texts').ok, false, 'there is no Texts page any more');
+  assert.ok(!Core.TABLES.households.cols.includes('contact_pref'));
 });
 
-test('text-only families get no emails; their texts wait on the leader Texts page', () => {
+test('a family that chose texts in an older Sheet now gets email', () => {
   const t = fresh();
   const kw = t.hhId(t.ids.A_ID, 'Pat Kowalski');
+  t.db.households.find((h) => h.household_id === kw).contact_pref = 'text';
   const grocery = findBooth(t.ok(t.ids.A, 'board'), 'Sample Grocery');
   const out = t.call(t.familyToken(t.ids.A_ID, 'Pat Kowalski'), 'signup', { shift_id: grocery.shifts[1].shift_id, scout_ids: [t.scoutsOf(kw)[0]], adult_ids: t.adultsOf(kw) });
   assert.equal(out.ok, true, out.error);
-  assert.equal(out.emails.length, 0, 'no confirmation email for a text-only family');
-  assert.equal(t.ok(t.ids.A, 'admin.texts').texts.length, 0, 'nothing to text until the day before');
-  t.env.now = addDaysStr(grocery.date, -1) + 'T16:00';
-  const texts = t.ok(t.ids.A, 'admin.texts').texts;
-  assert.equal(texts.length, 1);
-  assert.equal(texts[0].phone, '(910) 555-0104');
-  assert.match(texts[0].body, /^Troop 1111: reminder that Ava K\. and Pat K\. are signed up for a cookie booth on Sat, /);
-  assert.match(texts[0].body, /Sample Grocery, 100 Main St/);
-  assert.equal(t.ok(t.ids.B, 'admin.texts').texts.length, 0, 'each troop texts only its own families');
-  // A cancelled booth shows up for texting too.
-  t.ok(t.ids.A, 'admin.booth.cancel', { booth_id: grocery.booth_id });
-  const after = t.ok(t.ids.A, 'admin.texts').texts;
-  assert.deepEqual(after.map((x) => x.kind), ['cancelled']);
-  assert.match(after[0].body, /was cancelled/);
-  assert.ok(!/[\u2013\u2014]/.test(texts[0].body + after[0].body), 'no en or em dashes in texts');
+  assert.deepEqual(out.emails.map((m) => m.to), ['kowalski.family@example.com']);
+  t.env.now = addDaysStr(grocery.date, -1) + 'T17:00';
+  assert.ok(Core.dailyReminders(t.db, t.env).emails.some((m) => m.to === 'kowalski.family@example.com'));
 });
 
-test('daily reminder emails go out once, the day before, to families who chose email', () => {
+test('cancel and notify: the box says who gets an email, and nothing changes until the leader says yes', () => {
+  const t = fresh();
+  // Turning off sign-up confirmations doesn't stop a cancellation notice.
+  t.db.settings.find((r) => r.key === 'email_confirmations').value = 'no';
+  const grocery = findBooth(t.ok(t.ids.A, 'board'), 'Sample Grocery');
+  const kw = t.hhId(t.ids.A_ID, 'Pat Kowalski');
+  t.ok(t.ids.A, 'signup', { shift_id: grocery.shifts[1].shift_id, scout_ids: [t.scoutsOf(kw)[0]], adult_ids: t.adultsOf(kw) });
+  t.db.households.find((h) => h.household_id === kw).email = '';
+
+  const before = JSON.stringify(t.db);
+  const p = t.ok(t.ids.A, 'admin.booth.cancel.preview', { booth_id: grocery.booth_id });
+  assert.equal(JSON.stringify(t.db), before, 'the preview changes nothing');
+  assert.equal(p.place_name, 'Sample Grocery');
+  assert.equal(p.families, 2);
+  assert.equal(p.emailed, 1);
+  assert.deepEqual(p.mine.map((m) => [m.contact_name, m.email, m.phone]), [['Sam Rivera', true, ''], ['Pat Kowalski', false, '(910) 555-0104']]);
+  assert.deepEqual(p.partners, []);
+  assert.equal(t.call(t.ids.B, 'admin.booth.cancel.preview', { booth_id: grocery.booth_id }).ok, false, 'only the host troop can cancel');
+  assert.equal(t.call(t.familyToken(t.ids.A_ID, 'Kim Tran'), 'admin.booth.cancel.preview', { booth_id: grocery.booth_id }).ok, false, 'families cannot');
+
+  const out = t.call(t.ids.A, 'admin.booth.cancel', { booth_id: grocery.booth_id, note: 'The store asked us not to come today' });
+  assert.equal(out.ok, true, out.error);
+  const r = out.data;
+  assert.equal(r.emailed, 1);
+  assert.deepEqual(r.no_email, [{ contact_name: 'Pat Kowalski', phone: '(910) 555-0104' }]);
+  assert.equal(out.emails.length, 1);
+  const m = out.emails[0];
+  assert.equal(m.to, 'rivera.family@example.com');
+  assert.match(m.subject, /^Booth cancelled: Sat, .+ at Sample Grocery$/);
+  assert.match(m.body, /is cancelled\./);
+  assert.match(m.body, /Note from Sam Rivera: The store asked us not to come today/);
+  assert.match(m.body, /Your family was signed up for:\n10:00 AM to 12:00 PM: Maya R\., Sam R\./);
+  // The group chat message has no names and no links.
+  assert.match(r.message, /^Troop 1111: the cookie booth on Sat, .+ at Sample Grocery \(100 Main St, Sampletown, NC 28000\) is cancelled\. The store asked us not to come today\. /);
+  assert.ok(!/Rivera|Kowalski|Maya|Ava|#k=|http/.test(r.message));
+  assert.ok(!/[\u2013\u2014]/.test(m.body + m.subject + r.message), 'no en or em dashes');
+  assert.equal(findBooth(t.ok(t.ids.A, 'board'), 'Sample Grocery').status, 'cancelled');
+  const again = t.call(t.ids.A, 'admin.booth.cancel', { booth_id: grocery.booth_id });
+  assert.equal(again.ok, true);
+  assert.equal(again.emails.length, 0, 'a second tap sends nothing');
+  assert.match(t.call(t.ids.A, 'admin.booth.cancel.preview', { booth_id: grocery.booth_id }).error, /already cancelled/);
+});
+
+test('cancel and notify on a joint booth: the host sees only counts for the other troop', () => {
+  const t = fresh();
+  const hw = findBooth(t.ok(t.ids.A, 'board'), 'Sample Hardware');
+  const p = t.ok(t.ids.A, 'admin.booth.cancel.preview', { booth_id: hw.booth_id });
+  assert.deepEqual(p.mine.map((m) => m.contact_name), ['Kim Tran']);
+  assert.deepEqual(p.partners, [{ troop: 'Troop 2222', families: 1, emailed: 1 }]);
+  assert.ok(!/Lee|lee\.family/.test(JSON.stringify(p)), 'no names or emails from the other troop');
+  const out = t.call(t.ids.A, 'admin.booth.cancel', { booth_id: hw.booth_id });
+  assert.equal(out.data.emailed, 2);
+  const lee = out.emails.find((m) => m.to === 'lee.family@example.com');
+  assert.match(lee.body, /Questions\? Contact .*tcc\.2222@example\.com/, 'each family is pointed to its own troop');
+  assert.equal(lee.replyTo, 'tcc.2222@example.com');
+  assert.ok(!/Note from/.test(lee.body), 'no note line when the leader left it blank');
+});
+
+test('daily reminder emails go out once, the day before', () => {
   const t = fresh();
   const grocery = findBooth(t.ok(t.ids.A, 'board'), 'Sample Grocery');
   t.env.now = addDaysStr(grocery.date, -2) + 'T17:00';

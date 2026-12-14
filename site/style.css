@@ -93,6 +93,13 @@ button.primary, .btn.primary { background: var(--caramel); border-color: var(--c
 button.primary:hover, .btn.primary:hover { background: var(--caramel-dark); }
 button.small, .btn.small { min-height: 32px; padding: 4px 10px; font-size: .85rem; }
 button.danger { color: var(--bad-fg); }
+button.danger.solid { background: var(--bad-fg); border-color: var(--bad-fg); color: #fff; }
+button.danger.solid:hover { background: #5E1717; }
+.modal { border: 0; border-radius: var(--radius); padding: 18px 18px 12px; width: min(92vw, 520px); max-height: 88vh; overflow: auto; background: #fff; color: var(--body); box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+.modal::backdrop { background: rgba(44, 31, 22, .55); }
+.modal h2 { margin-top: 0; }
+.modal h3 { margin-top: 16px; }
+.linkbox.msg { word-break: normal; overflow-wrap: break-word; }
 button.on { background: var(--ok-bg); border-color: var(--ok-fg); color: var(--ok-fg); }
 button.on-bad { background: var(--bad-bg); border-color: var(--bad-fg); color: var(--bad-fg); }
 button:disabled { opacity: .55; cursor: default; }

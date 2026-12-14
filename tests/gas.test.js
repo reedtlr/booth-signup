@@ -366,7 +366,7 @@ test('the quick copy: reads skip the Sheet, changes always read it', () => {
 
   // A change reads the Sheet once and refreshes the copy.
   const fam = t.post({ action: 'admin.family.save', token: A, data: {
-    contact_name: 'Tran', email: 'tran@example.com', contact_pref: 'email',
+    contact_name: 'Tran', email: 'tran@example.com',
     scouts: [{ first_name: 'Ella', last_initial: 'T', grade_level: 'Junior' }],
     adults: [{ first_name: 'Kim', last_name: 'Tran', phone: '9105550102' }]
   } });

@@ -16,7 +16,7 @@ affiliated with or endorsed by Girl Scouts or any council.
 Open the site with `#demo` on the end of its address, for example
 https://reedtlr.github.io/booth-signup/#demo. It runs the real rules on two
 made-up troops and a few made-up families, inside the browser. Nothing goes to
-Google, no email or text is sent, and no real family is in it. Changes stay on
+Google, no email is sent, and no real family is in it. Changes stay on
 that phone or computer until "Start the demo over".
 
 ## Try it now (2 minutes, no Google account)
@@ -50,7 +50,7 @@ node --test
 
 ## Guides
 
-1. [How it works](docs/01-how-it-works.md): families, leaders, joint booths, email and text, privacy
+1. [How it works](docs/01-how-it-works.md): families, leaders, cancel and notify, joint booths, email, privacy
 2. [Try it locally](docs/02-try-it-locally.md)
 3. [Set up the Google Sheet](docs/03-google-setup.md)
 4. [Put the page on GitHub Pages](docs/04-github-pages.md)

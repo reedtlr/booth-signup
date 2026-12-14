@@ -46,10 +46,10 @@
     const tran = fam(A, { contact_name: 'Kim Tran', email: 'tran.family@example.com',
       scouts: [{ first_name: 'Ella', last_initial: 'T', grade_level: 'Brownie' }],
       adults: [{ first_name: 'Kim', last_name: 'Tran', phone: '555-0103' }] });
-    fam(A, { contact_name: 'Pat Kowalski', email: 'kowalski.family@example.com', phone: '(910) 555-0104', contact_pref: 'text',
+    fam(A, { contact_name: 'Pat Kowalski', email: 'kowalski.family@example.com', phone: '(910) 555-0104',
       scouts: [{ first_name: 'Ava', last_initial: 'K', grade_level: 'Brownie' }, { first_name: 'Zoe', last_initial: 'K', grade_level: 'Daisy' }],
       adults: [{ first_name: 'Pat', last_name: 'Kowalski', phone: '555-0104' }] });
-    const lee = fam(B, { contact_name: 'Jordan Lee', email: 'lee.family@example.com', phone: '(910) 555-0201', contact_pref: 'both',
+    const lee = fam(B, { contact_name: 'Jordan Lee', email: 'lee.family@example.com', phone: '(910) 555-0201',
       scouts: [{ first_name: 'Nora', last_initial: 'L', grade_level: 'Junior' }],
       adults: [{ first_name: 'Jordan', last_name: 'Lee', phone: '555-0201' }] });
     fam(B, { contact_name: 'Chris Okafor', email: 'okafor.family@example.com',

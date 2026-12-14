@@ -19,7 +19,7 @@ var Core = (function () {
     settings: { sheet: 'Settings', cols: ['key', 'value', 'notes'] },
     troops: { sheet: 'Troops', cols: ['troop_id', 'label', 'contact_name', 'contact_email', 'active'] },
     admins: { sheet: 'Leaders', cols: ['admin_id', 'troop_id', 'name', 'email', 'token', 'active', 'passcode_hash', 'passcode_tries'] },
-    households: { sheet: 'Families', cols: ['household_id', 'troop_id', 'contact_name', 'email', 'phone', 'token', 'active', 'created_at', 'contact_pref'] },
+    households: { sheet: 'Families', cols: ['household_id', 'troop_id', 'contact_name', 'email', 'phone', 'token', 'active', 'created_at'] },
     scouts: { sheet: 'Scouts', cols: ['scout_id', 'household_id', 'troop_id', 'first_name', 'last_initial', 'grade_level', 'active'] },
     adults: { sheet: 'Adults', cols: ['adult_id', 'household_id', 'troop_id', 'first_name', 'last_name', 'email', 'phone', 'active'] },
     booths: { sheet: 'Booths', cols: ['booth_id', 'host_troop_id', 'partner_troop_ids', 'place_name', 'address', 'date', 'start', 'end', 'shift_minutes', 'source', 'status', 'notes', 'created_at', 'updated_at'] },
@@ -44,10 +44,10 @@ var Core = (function () {
     ['fair_share_until', '', 'Optional date (YYYY-MM-DD). Before it, families can hold only fair_share_weekend_max weekend shifts per scout.'],
     ['fair_share_weekend_max', '2', 'Weekend shifts per scout allowed before fair_share_until.'],
     ['require_family_adult', 'no', 'yes: a family signing up a scout must also sign up one of its own adults on that shift.'],
-    ['email_confirmations', 'yes', 'yes: email families when they sign up and when a booth is cancelled.'],
+    ['email_confirmations', 'yes', 'yes: email families when they sign up. Cancelling a booth always emails the families signed up for it.'],
     ['email_leaders_on_drop', 'yes', 'yes: email the troop contact when a family drops a shift.'],
     ['email_reminders', 'yes', 'yes: email families who chose email a reminder before their shift. Turn it on with Booth sign-up > Turn on daily reminders.'],
-    ['reminder_days_before', '1', 'How many days before a shift the reminder goes out (email, and on the leaders\' Texts page).'],
+    ['reminder_days_before', '1', 'How many days before a shift the reminder email goes out.'],
     ['reminder_hour', '17', 'Hour of the day (0 to 23) the daily reminder emails go out. Run Turn on daily reminders again after changing it.'],
     ['days_ahead_admin', '14', 'How many days ahead the leader Coverage page shows.'],
     ['leader_passcodes', 'yes', 'yes: a leader link also needs the leader\'s passcode, asked for once on each phone or computer. Make or reset one with Booth sign-up > New leader passcode.']
@@ -78,6 +78,7 @@ var Core = (function () {
   function arr(v) { return Array.isArray(v) ? v : (v === undefined || v === null || v === '' ? [] : [v]); }
   function uniq(list) { var seen = {}, out = []; list.forEach(function (x) { x = str(x); if (x && !seen[x]) { seen[x] = 1; out.push(x); } }); return out; }
   function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+  function familiesText(n) { return n + (n === 1 ? ' family' : ' families'); }
 
   // Text typed by people. Trims it, caps its length, and strips characters a
   // spreadsheet would treat as the start of a formula.
@@ -153,17 +154,10 @@ var Core = (function () {
   function firstName(full) { return str(full).split(/\s+/)[0] || ''; }
   function joinNames(list) { return list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]; }
   function addDays(date, n) { var m = DATE_RE.exec(date); return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + n)).toISOString().slice(0, 10); }
-  function phoneOk(v) { return str(v).replace(/\D/g, '').length >= 10; }
 
-  // How a family wants booth updates: email, text, or both.
-  var PREFS = { email: 'Email', text: 'Text', both: 'Email and text' };
-  function prefOf(hh) { var p = str(hh && hh.contact_pref).toLowerCase(); return PREFS[p] ? p : (str(hh && hh.email) ? 'email' : 'text'); }
-  function wantsEmail(hh) { var p = prefOf(hh); return (p === 'email' || p === 'both') && EMAIL_RE.test(str(hh.email)); }
-  function wantsText(hh) { var p = prefOf(hh); return (p === 'text' || p === 'both') && phoneOk(hh.phone); }
-  function checkPref(pref, email, phone) {
-    if ((pref === 'email' || pref === 'both') && !email) fail('Add an email address for email updates.');
-    if ((pref === 'text' || pref === 'both') && !phoneOk(phone)) fail('Add a mobile number (with area code) for text updates.');
-  }
+  // Families hear from the sign-up by email only. A family with no email
+  // address gets nothing, so leaders see that on the Families page.
+  function hasEmail(hh) { return !!hh && EMAIL_RE.test(str(hh.email)); }
 
   // ---------- db and context ----------
 
@@ -425,8 +419,8 @@ var Core = (function () {
       me: {
         household_id: hid,
         contact_name: str(hh.contact_name),
-        emailed: yes(ctx.settings.email_confirmations) && wantsEmail(hh),
-        contact_pref: prefOf(hh), email: str(hh.email), phone: str(hh.phone),
+        emailed: yes(ctx.settings.email_confirmations) && hasEmail(hh),
+        email: str(hh.email), phone: str(hh.phone),
         scouts: ctx.db.scouts.filter(function (s) { return str(s.household_id) === hid && isActive(s); })
           .map(function (s) { return { id: str(s.scout_id), name: scoutName(s) }; }),
         adults: ctx.db.adults.filter(function (a) { return str(a.household_id) === hid && isActive(a); })
@@ -669,15 +663,80 @@ var Core = (function () {
     return { booth_id: str(booth.booth_id) };
   }
 
-  function actBoothCancel(ctx, viewer, d) {
-    var booth = byId(ctx, 'booths', d.booth_id);
+  function hostBooth(ctx, viewer, boothId) {
+    var booth = byId(ctx, 'booths', boothId);
     if (!booth) fail('That booth no longer exists.');
     if (str(booth.host_troop_id) !== viewer.troop_id) fail('Only the host troop (' + troopLabel(ctx, booth.host_troop_id) + ') can cancel this booth.');
-    if (str(booth.status) === 'cancelled') return { ok: true };
+    return booth;
+  }
+
+  // The families signed up for a booth, each with its sign-ups, grouped by troop.
+  function cancelReach(ctx, booth) {
+    var shifts = {}, byHh = {}, order = [];
+    shiftsOf(ctx, booth.booth_id).forEach(function (s) { shifts[str(s.shift_id)] = s; });
+    ctx.db.signups.forEach(function (su) {
+      if (!shifts[str(su.shift_id)] || str(su.status) !== 'signed') return;
+      var hid = str(su.household_id);
+      if (!byHh[hid]) { byHh[hid] = []; order.push(hid); }
+      byHh[hid].push(su);
+    });
+    return order.map(function (hid) { return { hh: byId(ctx, 'households', hid), signups: byHh[hid], shifts: shifts }; })
+      .filter(function (x) { return x.hh && isActive(x.hh); });
+  }
+
+  // A phone number for a family with no email: the family's, or an adult's who signed up.
+  function reachPhone(ctx, x) {
+    if (str(x.hh.phone)) return str(x.hh.phone);
+    for (var i = 0; i < x.signups.length; i++) {
+      var su = x.signups[i], a = su.person_type === 'adult' && person(ctx, 'adult', su.person_id);
+      if (a && str(a.phone)) return str(a.phone);
+    }
+    return '';
+  }
+
+  // Ready to paste into a troop group chat: no names, no links.
+  function cancelMessage(ctx, viewer, booth, note) {
+    return str(viewer.troop.label) + ': the cookie booth on ' + fmtDate(str(booth.date)) + ' at ' + str(booth.place_name) +
+      ' (' + str(booth.address) + ') is cancelled.' + (note ? ' ' + note + (/[.!?]$/.test(note) ? '' : '.') : '') +
+      ' Families who were signed up got an email. You don’t need to do anything.';
+  }
+
+  // What cancelling would do, for the "are you sure" box. Changes nothing.
+  function actBoothCancelPreview(ctx, viewer, d) {
+    var booth = hostBooth(ctx, viewer, d.booth_id), tid = viewer.troop_id;
+    if (str(booth.status) === 'cancelled') fail('This booth is already cancelled.');
+    var reach = cancelReach(ctx, booth), mine = [], partners = {};
+    reach.forEach(function (x) {
+      var t = str(x.hh.troop_id);
+      if (t === tid) mine.push({ contact_name: str(x.hh.contact_name), email: hasEmail(x.hh), phone: hasEmail(x.hh) ? '' : reachPhone(ctx, x) });
+      else { partners[t] = partners[t] || { troop: troopLabel(ctx, t), families: 0, emailed: 0 }; partners[t].families++; if (hasEmail(x.hh)) partners[t].emailed++; }
+    });
+    var shifts = shiftsOf(ctx, booth.booth_id);
+    return {
+      booth_id: str(booth.booth_id), place_name: str(booth.place_name), address: str(booth.address),
+      date_text: fmtDate(str(booth.date)),
+      time_text: shifts.length ? fmtRange(str(shifts[0].start), str(shifts[shifts.length - 1].end)) : fmtRange(str(booth.start), str(booth.end)),
+      families: reach.length,
+      emailed: reach.filter(function (x) { return hasEmail(x.hh); }).length,
+      mine: mine,
+      partners: Object.keys(partners).map(function (k) { return partners[k]; })
+    };
+  }
+
+  function actBoothCancel(ctx, viewer, d) {
+    var booth = hostBooth(ctx, viewer, d.booth_id);
+    if (str(booth.status) === 'cancelled') return { ok: true, already: true, emailed: 0, no_email: [], message: '' };
+    var note = clean(d.note, 300);
+    var reach = cancelReach(ctx, booth);
     update(ctx, 'booths', booth, { status: 'cancelled', updated_at: ctx.now });
-    queueCancelNotices(ctx, booth);
-    logAction(ctx, viewer, 'booth.cancel', 'booth ' + booth.booth_id);
-    return { ok: true };
+    var emailed = queueCancelNotices(ctx, viewer, booth, reach, note);
+    logAction(ctx, viewer, 'booth.cancel', 'booth ' + booth.booth_id + ', ' + familiesText(emailed) + ' emailed');
+    return {
+      ok: true, emailed: emailed,
+      no_email: reach.filter(function (x) { return str(x.hh.troop_id) === viewer.troop_id && !hasEmail(x.hh); })
+        .map(function (x) { return { contact_name: str(x.hh.contact_name), phone: reachPhone(ctx, x) }; }),
+      message: cancelMessage(ctx, viewer, booth, note)
+    };
   }
 
   function actNeedsSave(ctx, viewer, d) {
@@ -704,7 +763,7 @@ var Core = (function () {
       var hid = str(h.household_id);
       return {
         household_id: hid, contact_name: str(h.contact_name), email: str(h.email), phone: str(h.phone),
-        contact_pref: prefOf(h), active: isActive(h), token: str(h.token),
+        active: isActive(h), token: str(h.token),
         scouts: ctx.db.scouts.filter(function (s) { return str(s.household_id) === hid; }).map(function (s) {
           return { scout_id: str(s.scout_id), first_name: str(s.first_name), last_initial: str(s.last_initial), grade_level: str(s.grade_level), active: isActive(s) };
         }),
@@ -726,8 +785,6 @@ var Core = (function () {
     var h = { contact_name: clean(d.contact_name, 80), email: clean(d.email, 120), phone: clean(d.phone, 30), active: d.active === false || d.active === 'no' ? 'no' : 'yes' };
     if (!h.contact_name) fail('Add the family contact’s name.');
     if (h.email && !EMAIL_RE.test(h.email)) fail('That email address doesn’t look right.');
-    h.contact_pref = PREFS[str(d.contact_pref)] ? str(d.contact_pref) : (h.email ? 'email' : (phoneOk(h.phone) ? 'text' : 'email'));
-    if (h.email || phoneOk(h.phone)) checkPref(h.contact_pref, h.email, h.phone);
 
     var scouts = arr(d.scouts).map(function (s) {
       var row = {
@@ -780,12 +837,11 @@ var Core = (function () {
   function actContactSave(ctx, viewer, d) {
     if (viewer.role !== 'family') fail('Leaders change contact details on the Families page.');
     var hh = viewer.household;
-    var pref = PREFS[str(d.contact_pref)] ? str(d.contact_pref) : prefOf(hh);
     var email = clean(d.email, 120), phone = clean(d.phone, 30);
-    if (email && !EMAIL_RE.test(email)) fail('That email address doesn’t look right.');
-    checkPref(pref, email, phone);
-    update(ctx, 'households', hh, { contact_pref: pref, email: email, phone: phone });
-    logAction(ctx, viewer, 'family.contact', 'family ' + str(hh.household_id) + ' ' + pref);
+    if (!email) fail('Add an email address. Booth reminders and changes come by email.');
+    if (!EMAIL_RE.test(email)) fail('That email address doesn’t look right.');
+    update(ctx, 'households', hh, { email: email, phone: phone });
+    logAction(ctx, viewer, 'family.contact', 'family ' + str(hh.household_id));
     return familyBoard(ctx, viewer);
   }
 
@@ -812,41 +868,7 @@ var Core = (function () {
 
   function namesOf(ctx, signups) { return joinNames(signups.map(function (su) { return personLabel(ctx, su.person_type, su.person_id); })); }
 
-  // Texts a leader sends from their own phone. Nothing is sent from here.
-  function actTexts(ctx, viewer) {
-    var tid = viewer.troop_id, label = str(viewer.troop.label), today = ctx.now.slice(0, 10), out = [];
-    remindersDue(ctx, tid).forEach(function (g) {
-      var hh = byId(ctx, 'households', g.household_id);
-      if (!hh || !isActive(hh) || !wantsText(hh)) return;
-      var b = g.booth, sh = g.shift, when = fmtDate(str(b.date)) + ', ' + fmtRange(str(sh.start), str(sh.end));
-      out.push({
-        key: 'r:' + g.key, kind: 'reminder', household_id: str(hh.household_id), contact_name: str(hh.contact_name), phone: str(hh.phone),
-        date: str(b.date), when: when, place_name: str(b.place_name),
-        body: label + ': reminder that ' + namesOf(ctx, g.signups) + (g.signups.length === 1 ? ' is' : ' are') +
-          ' signed up for a cookie booth on ' + when + ' at ' + str(b.place_name) + ', ' + str(b.address) +
-          '. Please wear Girl Scout gear and arrive a few minutes early.'
-      });
-    });
-    sortBooths(ctx.db.booths.slice()).forEach(function (b) {
-      if (str(b.status) !== 'cancelled' || str(b.date) < today || boothTroops(b).indexOf(tid) < 0) return;
-      var ids = {}, households = {};
-      ctx.db.shifts.forEach(function (s) { if (str(s.booth_id) === str(b.booth_id)) ids[str(s.shift_id)] = 1; });
-      ctx.db.signups.forEach(function (su) { if (ids[str(su.shift_id)] && str(su.status) === 'signed' && str(su.troop_id) === tid) households[str(su.household_id)] = 1; });
-      Object.keys(households).forEach(function (hid) {
-        var hh = byId(ctx, 'households', hid);
-        if (!hh || !isActive(hh) || !wantsText(hh)) return;
-        out.push({
-          key: 'c:' + hid + '|' + str(b.booth_id), kind: 'cancelled', household_id: hid, contact_name: str(hh.contact_name), phone: str(hh.phone),
-          date: str(b.date), when: fmtDate(str(b.date)), place_name: str(b.place_name),
-          body: label + ': the cookie booth on ' + fmtDate(str(b.date)) + ' at ' + str(b.place_name) + ' (' + str(b.address) + ') was cancelled. You don’t need to do anything.'
-        });
-      });
-    });
-    return { texts: out, reminder_days_before: Math.max(0, int(ctx.settings.reminder_days_before, 1)) };
-  }
-
-  // Run once a day by an Apps Script trigger: emails the families who chose
-  // email about shifts reminder_days_before days from today. Each sign-up is
+  // Run once a day by an Apps Script trigger: emails families about shifts reminder_days_before days from today. Each sign-up is
   // marked, so a second run the same day sends nothing new.
   function dailyReminders(db, env) {
     var ctx = makeCtx(db, env), sent = 0;
@@ -857,7 +879,7 @@ var Core = (function () {
       var pending = g.signups.filter(function (su) { return !str(su.reminded_at); });
       if (!pending.length) return;
       var hh = byId(ctx, 'households', g.household_id);
-      if (hh && isActive(hh) && wantsEmail(hh)) {
+      if (hh && isActive(hh) && hasEmail(hh)) {
         var troop = byId(ctx, 'troops', hh.troop_id), b = g.booth, sh = g.shift;
         var when = fmtDate(str(b.date)) + ', ' + fmtRange(str(sh.start), str(sh.end));
         queueEmail(ctx, troop, str(hh.email), 'Reminder: cookie booth ' + when, [
@@ -932,7 +954,7 @@ var Core = (function () {
     people.forEach(function (p) { (byHousehold[p.household_id] = byHousehold[p.household_id] || []).push(p.name); });
     Object.keys(byHousehold).forEach(function (hid) {
       var hh = byId(ctx, 'households', hid);
-      if (!hh || !wantsEmail(hh)) return;
+      if (!hh || !hasEmail(hh)) return;
       var troop = byId(ctx, 'troops', hh.troop_id), when = fmtDate(str(booth.date)) + ', ' + fmtRange(str(shift.start), str(shift.end));
       var partners = boothTroops(booth).filter(function (id) { return id !== str(hh.troop_id); }).map(function (id) { return troopLabel(ctx, id); });
       var link = siteLink(ctx, str(hh.token));
@@ -954,21 +976,53 @@ var Core = (function () {
     });
   }
 
-  function queueCancelNotices(ctx, booth) {
-    if (!yes(ctx.settings.email_confirmations)) return;
-    var ids = {}, households = {};
-    shiftsOf(ctx, booth.booth_id).forEach(function (s) { ids[str(s.shift_id)] = 1; });
-    ctx.db.signups.forEach(function (su) { if (ids[str(su.shift_id)] && str(su.status) === 'signed') households[str(su.household_id)] = 1; });
-    Object.keys(households).forEach(function (hid) {
-      var hh = byId(ctx, 'households', hid);
-      if (!hh || !wantsEmail(hh)) return;
-      var troop = byId(ctx, 'troops', hh.troop_id);
-      queueEmail(ctx, troop, str(hh.email), 'Booth cancelled: ' + fmtDate(str(booth.date)) + ' at ' + str(booth.place_name), [
-        'The cookie booth on ' + fmtDate(str(booth.date)) + ' at ' + str(booth.place_name) + ' (' + str(booth.address) + ') was cancelled.',
+  // Emails every family signed up for a cancelled booth, right away, whatever
+  // email_confirmations says: the leader chose "cancel and email". For a joint
+  // booth, each partner troop's contact gets a note too. Returns how many
+  // families were emailed.
+  function queueCancelNotices(ctx, viewer, booth, reach, note) {
+    var where = fmtDate(str(booth.date)) + ' at ' + str(booth.place_name), sent = 0, partners = {};
+    var from = str(viewer.admin && viewer.admin.name) || str(viewer.troop.label);
+    reach.forEach(function (x) {
+      var hh = x.hh, troop = byId(ctx, 'troops', hh.troop_id), byShift = {}, order = [];
+      if (str(hh.troop_id) !== viewer.troop_id) {
+        var p = partners[str(hh.troop_id)] = partners[str(hh.troop_id)] || { troop: troop, emailed: 0, missing: [] };
+        if (hasEmail(hh)) p.emailed++; else p.missing.push(str(hh.contact_name) + (reachPhone(ctx, x) ? ' (' + reachPhone(ctx, x) + ')' : ''));
+      }
+      if (!hasEmail(hh)) return;
+      x.signups.forEach(function (su) {
+        var id = str(su.shift_id);
+        if (!byShift[id]) { byShift[id] = []; order.push(id); }
+        byShift[id].push(personLabel(ctx, su.person_type, su.person_id));
+      });
+      order.sort(function (a, b) { return str(x.shifts[a].start) < str(x.shifts[b].start) ? -1 : 1; });
+      var link = siteLink(ctx, str(hh.token));
+      queueEmail(ctx, troop, str(hh.email), 'Booth cancelled: ' + where, [
+        'The cookie booth on ' + where + ' (' + str(booth.address) + ') is cancelled.',
+        note ? '' : null,
+        note ? 'Note from ' + from + ': ' + note : null,
         '',
-        'You don\'t need to do anything. Check the sign-up for other shifts, or contact ' + contactLine(troop) + ' with questions.'
+        'Your family was signed up for:',
+        order.map(function (id) { return fmtRange(str(x.shifts[id].start), str(x.shifts[id].end)) + ': ' + byShift[id].join(', '); }).join('\n'),
+        '',
+        'You don\'t need to do anything. Questions? Contact ' + contactLine(troop) + '.',
+        link ? '' : null,
+        link ? 'To pick another shift, use your family\'s sign-up link (keep it private): ' + link : null
+      ]);
+      sent++;
+    });
+    Object.keys(partners).forEach(function (tid) {
+      var p = partners[tid];
+      queueEmail(ctx, p.troop, str(p.troop && p.troop.contact_email), 'Joint booth cancelled: ' + where, [
+        str(viewer.troop.label) + ' cancelled the joint cookie booth on ' + where + ' (' + str(booth.address) + ').',
+        note ? '' : null,
+        note ? 'Note from ' + from + ': ' + note : null,
+        '',
+        familiesText(p.emailed) + ' from ' + str(p.troop.label) + ' who signed up got an email.',
+        p.missing.length ? 'These families have no email on file, so please let them know: ' + p.missing.join(', ') + '.' : null
       ]);
     });
+    return sent;
   }
 
   function queueDropNotice(ctx, viewer, su) {
@@ -1056,13 +1110,13 @@ var Core = (function () {
     'drop': { write: true, fn: actDrop },
     'admin.mark': { write: true, admin: true, fn: actMark },
     'admin.booth.save': { write: true, admin: true, fn: actBoothSave },
+    'admin.booth.cancel.preview': { write: false, admin: true, fn: actBoothCancelPreview },
     'admin.booth.cancel': { write: true, admin: true, fn: actBoothCancel },
     'admin.needs.save': { write: true, admin: true, fn: actNeedsSave },
     'admin.families': { write: false, admin: true, fn: actFamilies },
     'admin.family.save': { write: true, admin: true, fn: actHouseholdSave },
     'admin.family.newlink': { write: true, admin: true, fn: actNewLink },
     'admin.totals': { write: false, admin: true, fn: actTotals },
-    'admin.texts': { write: false, admin: true, fn: actTexts },
     'family.contact.save': { write: true, fn: actContactSave }
   };
 
@@ -1089,7 +1143,7 @@ var Core = (function () {
   return {
     TABLES: TABLES, DEFAULT_SETTINGS: DEFAULT_SETTINGS, GRADE_LEVELS: GRADE_LEVELS, SOURCES: SOURCES,
     respond: respond, isWrite: isWrite, emptyDb: emptyDb, missingSettings: missingSettings,
-    addTroop: addTroop, addAdmin: addAdmin, newLeaderPasscode: newLeaderPasscode, passcodeFailed: passcodeFailed, PASSCODE_TRIES: PASSCODE_TRIES, settingsMap: settingsMap, linkFor: linkFor, dailyReminders: dailyReminders, PREFS: PREFS,
+    addTroop: addTroop, addAdmin: addAdmin, newLeaderPasscode: newLeaderPasscode, passcodeFailed: passcodeFailed, PASSCODE_TRIES: PASSCODE_TRIES, settingsMap: settingsMap, linkFor: linkFor, dailyReminders: dailyReminders,
     // exposed for tests
     _: { splitShifts: splitShifts, fmtDate: fmtDate, fmtTime: fmtTime, clean: clean, scoutName: scoutName, UserError: UserError }
   };

@@ -76,14 +76,13 @@ leader's row in the Leaders tab (it stops at once), then add them again for a
 new link.
 
 Then, from the leader link: **Families > Add a family** for each family, and
-send each one its link (Copy, Email or Text).
+send each one its link (Copy link or Email link).
 
 ## 7. Turn on reminder emails
 
 **Booth sign-up > Turn on daily reminder emails**. Every day around 5 PM
-(setting `reminder_hour`), families who chose email get a reminder about the
-next day's shifts. Families who chose text show up on the leader **Texts**
-page instead.
+(setting `reminder_hour`), families get a reminder email about the next day's
+shifts. A family with no email address on file gets no reminder.
 
 ## Updating the code later
 

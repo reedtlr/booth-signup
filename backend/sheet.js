@@ -199,9 +199,9 @@ function menuRemindersOn() {
   var hour = Math.min(23, Math.max(0, parseInt(settings.reminder_hour, 10) || 17));
   ScriptApp.newTrigger('sendDailyReminders').timeBased().everyDays(1).atHour(hour)
     .inTimezone(settings.timezone || 'America/New_York').create();
-  ui.alert('Daily reminders are on', 'Every day around ' + hour + ':00, families who chose email get a reminder about their shifts ' +
+  ui.alert('Daily reminders are on', 'Every day around ' + hour + ':00, families get an email reminder about their shifts ' +
     (settings.reminder_days_before === '0' ? 'that day' : settings.reminder_days_before + ' day(s) ahead') +
-    '.\n\nFamilies who chose text show up on the leaders\' Texts page instead.', ui.ButtonSet.OK);
+    '.\n\nFamilies with no email address on file get no reminder.', ui.ButtonSet.OK);
 }
 
 function menuRemindersOff() {
