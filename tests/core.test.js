@@ -50,8 +50,8 @@ test('families see confirmed booths for their troop, including joint ones', () =
   const places = b.booths.map((x) => x.place_name);
   assert.deepEqual(places, ['Sample Grocery', 'Sample Hardware', 'Sample Pharmacy']);
   assert.ok(!places.includes('Sample Coffee'), 'requested booths stay hidden from families');
-  const sister = t.ok(t.familyToken(t.ids.B_ID, 'Chris Okafor'), 'board');
-  assert.deepEqual(sister.booths.map((x) => x.place_name), ['Sample Hardware', 'Sample Pharmacy'], 'the sister troop sees only joint booths');
+  const other = t.ok(t.familyToken(t.ids.B_ID, 'Chris Okafor'), 'board');
+  assert.deepEqual(other.booths.map((x) => x.place_name), ['Sample Hardware', 'Sample Pharmacy'], 'the other troop sees only joint booths');
 });
 
 test('family board never carries other families’ contact details or tokens', () => {

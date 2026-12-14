@@ -1,7 +1,7 @@
 # Set up the Google Sheet
 
-About 20 minutes. You need a Google account; the emails go out from it, and the
-data lives in it. A personal Gmail account works.
+About 20 minutes. You need a Google account: the data lives in it and the
+emails come from it. A personal Gmail account is fine.
 
 ## 1. Make the Sheet
 
@@ -88,17 +88,12 @@ shifts. A family with no email address on file gets no reminder.
 
 1. Paste the new `backend/dist/Code.gs` over the old one and save.
 2. **Deploy > Manage deployments**, pick the deployment, click the pencil,
-   set **Version: New version**, click **Deploy**.
-
-The web app URL stays the same, so nothing else changes. If you skip step 2,
-the site keeps running the old code.
-
+   set **Version: New version**, and click **Deploy**. Saving alone isn't
+   enough: the site keeps running the last deployed version until you do this.
 3. Run **Booth sign-up > Set up or repair the sheet**. It adds any new tabs,
    columns or settings a newer version needs, and never removes anything.
 
-If the update adds leader passcodes (December 2026), leaders who were added
-before it need one: run **Booth sign-up > New leader passcode** for each. Until
-then their link says a passcode isn't set yet.
+The web app URL stays the same, so nothing else changes.
 
 ## Limits to know
 

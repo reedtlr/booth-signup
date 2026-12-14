@@ -2,142 +2,138 @@
 
 ## Families
 
-Each family gets a **private link**. There's no account and no password: the
-link is the key, so it goes only to that family. The page saves the link on
-the phone, so next time the plain site address opens straight to their
-sign-up.
+Each family gets a **private link**. No account, no password: the link is the
+key, so it goes only to that family. The phone remembers it, so next time the
+plain site address opens their sign-up.
 
-Families see:
+Their page has three parts:
 
-* **Your shifts:** what they signed up for, with the full address, a map link,
-  Add to calendar (with a reminder 2 hours before), and Drop.
-* **Pick a shift:** every confirmed booth for their troop, joint booths
-  included. Each shift shows who is coming from each troop (first name and
-  last initial) and what it still needs. One step signs up a scout and the
-  adult coming with her, or several. Sisters signed up together each take
-  their own scout spot and get their own hours and Smart Booth Divider credit.
-* **How we reach you:** the family's email address, which they can change
-  (see below).
+* **Your shifts:** what they signed up for, with the address, a map link, Add
+  to calendar (with a reminder 2 hours before), and Drop.
+* **Pick a shift:** a month calendar first, with each booth day marked Open or
+  Full; tap a day to see just that day's booths. Below it, every confirmed
+  booth for their troop, joint booths included. Each shift shows who's coming
+  (first name and last initial) and what it still needs. One tap signs up a scout and her adult, or several
+  scouts at once. Each scout gets her own spot, hours and Smart Booth Divider
+  credit.
+* **How we reach you:** their email address, which they can change.
 
-Families can drop a shift online until `drop_cutoff_hours` before it starts
-(24 by default). After that the page tells them to contact the troop cookie
-coordinator, and the coordinator gets an email when a family drops.
+Families can drop a shift online until 24 hours before it starts (setting
+`drop_cutoff_hours`). After that the page tells them to contact the troop
+cookie coordinator, who also gets an email whenever a family drops.
 
-A parent with scouts in two troops gets two links. Both are saved on the
-phone, and a menu at the top switches between them.
+A parent with scouts in two troops gets two links. The phone keeps both, and a
+menu at the top switches between them.
 
 ## Leaders
 
 Each leader gets a private **leader link** and a six digit **passcode**, both
-from the Sheet menu. The page asks for the passcode once on each phone or
-computer and remembers it there. So a forwarded leader link alone opens
-nothing, and after 10 wrong passcodes the link locks until the Sheet owner makes
-a new passcode. Only a salted hash of the passcode is kept in the Sheet. To use
-links alone, set `leader_passcodes` to `no`. The leader pages:
+made from the Sheet menu. The page asks for the passcode once on each phone and
+remembers it, so a forwarded leader link opens nothing on its own. Ten wrong
+tries lock the link until the Sheet owner makes a new passcode. To use links
+alone, set `leader_passcodes` to `no`.
 
-* **Coverage:** the next 14 days. Every shift, for every troop on the booth,
-  in words: Open, Needs 1 more adult, Needs scouts, Covered, Full.
-* **Booths:** add a booth in about a minute (place, full address, date, hours,
-  shift length, where it came from, Requested or Confirmed). It splits into
-  shifts on its own (1 to 8 hours), or stays one shift for the whole booth.
-  Times are picked on the quarter hour. Families only see Confirmed booths.
-* **Booth roster:** printable. Who is coming, adult phone numbers (leaders
-  only), Came and No show buttons, Add people, Change spots, the list for the
-  Smart Booth Divider, and the Golden Ticket checklist. If two scouts in a troop
-  share a first name and last initial, leader pages add a family adult's first
-  name, like "Ava K. (Dana's family)", so the right girl gets the credit.
+The leader pages:
+
+* **Coverage:** every shift in the next 14 days, in plain words: Open, Needs 1
+  more adult, Needs scouts, Covered, Full.
+* **Booths:** a month calendar with each booth day marked Needs, Covered or
+  Requested, then the list. Add a booth in about a minute (place, address, date, hours, shift
+  length, where it came from, Requested or Confirmed). It splits itself into
+  shifts of 1 to 8 hours, or stays one shift for the whole booth. Families only
+  see Confirmed booths.
+* **Booth roster:** who's coming, adult phone numbers, Came and No show, Add
+  people, Change spots, the Smart Booth Divider list and the Golden Ticket
+  checklist. It prints. If two scouts share a first name and last initial, the
+  roster adds a parent's first name, like "Ava K. (Dana's family)", so the
+  right girl gets the credit.
 * **Families:** add a family with its scouts (first name, last initial, grade
-  level) and adults (name, email, mobile number). Copy or email each family
-  its link (Copy link also works for a private text from your own phone), or
-  make a new link if one gets shared by mistake. A family with no email shows
-  a **No email** tag: it gets no confirmations, reminders or booth changes.
+  level) and adults (name, email, mobile). Send each family its link with
+  Copy link or Email link, or make a new link if one gets shared by mistake. A
+  family with no email shows a **No email** tag, since they won't get
+  confirmations, reminders or cancellations.
 * **Totals:** shifts and hours for each scout this season.
 
-Once a booth has sign-ups, its date and times are locked (so nobody's shift
-moves under them). Cancel it and add a new one instead.
+Once a booth has sign-ups, its date and times are locked so nobody's shift
+moves under them. To change them, cancel the booth and add a new one.
 
-**Cancel and notify**, on a booth's roster, is for a booth that falls through,
-even at short notice. It first opens an "are you sure" box that changes
-nothing: the booth, how many families are signed up, which of your families get
-an email, and any family with no email on file, with a phone number to call.
-Add a note if you like ("The store asked us not to come today"). **Yes, cancel
-and email** cancels the booth and emails those families right away, even if
-`email_confirmations` is off. **Keep the booth** (or Esc) closes the box. On a
-joint booth the partner troop's contact gets an email too, and the box shows
-only counts for the partner troop's families. Afterwards the box offers a
-short message for your troop group chat, with no names or links, to copy and
-paste.
+### Cancel and notify
+
+On a booth's roster, for a booth that falls through, even the same day. It
+first shows what will happen: how many families are signed up, who gets an
+email, and anyone with no email on file, with a phone number to call. You can
+add a short note, like "The store asked us not to come today."
+
+Nothing changes until you tap **Yes, cancel**. Then the booth is cancelled and
+those families get an email right away. You also get a short message for your
+troop group chat, with no names or links in it, ready to copy. On a joint booth
+the other troop's leader gets an email too.
 
 ## Joint booths
 
-The host troop adds the booth and ticks the partner troop. Then on every shift:
+The troop with the booth adds it and ticks the other troop. On every shift:
 
-* Each troop has **its own spots** (scouts, adults needed, adult spots) and
-  its own coverage status. Each troop's girls have their own adults.
-* A troop's leaders change **their own** spots, people and attendance. Only
-  the host troop edits or cancels the booth.
-* Setting a troop's spots to 0 on a shift takes that troop off it. That is how
-  two troops split a booth by time (one morning, one afternoon).
-* Families of both troops see who is coming from each troop, by first name and
+* Each troop has **its own spots** (scouts and adults) and its own coverage.
+* Each troop's leaders manage their own spots, people and attendance. Only the
+  host troop can edit or cancel the booth.
+* Set a troop's spots to 0 on a shift to take that troop off it. That's how two
+  troops split a booth by time, one in the morning and one in the afternoon.
+* Families in both troops see who's coming from each troop by first name and
   last initial. Phone numbers are for leaders only.
 * Each troop gets its own Smart Booth Divider list. How the troops split
-  cookies and money stays the way they arrange it; the site only handles people.
+  cookies and money is up to them; the site only handles people.
 
-Joint booths work between troops in the **same** sign-up (the same Google
-Sheet). See [05-other-troops.md](05-other-troops.md).
+Joint booths only work between troops in the same Google Sheet. See
+[05-other-troops.md](05-other-troops.md).
 
 ## Email
 
-The sign-up reaches families by email only. Families see their address on
-their page and can change it; leaders set it on the Families page.
+Families hear by email only:
 
 * **A confirmation** when they sign up (setting `email_confirmations`).
-* **A reminder** before their shift, once daily reminders are turned on from
-  the Sheet menu (settings `reminder_days_before` and `reminder_hour`).
-* **A notice right away** if a leader cancels a booth they signed up for.
+* **A reminder** before their shift, once you turn on daily reminders from the
+  Sheet menu (settings `reminder_days_before` and `reminder_hour`).
+* **A notice right away** if a booth they signed up for is cancelled.
 
-News for the whole troop goes wherever the troop already talks, such as a
-group chat. Never paste a family's private link in a group chat.
+Troop news goes wherever the troop already talks, like a group chat. Never
+post a family's private link there.
 
-Google sends emails from the Google account that owns the Sheet, with the
-troop contact as the reply-to address. A free Google account can email about
-100 recipients a day, plenty for a troop or two.
+Emails come from the Google account that owns the Sheet, with the troop
+contact as the reply-to address. A free Google account can send about 100
+emails a day, which is plenty for a troop or two.
 
 ## The demo
 
-Add `#demo` to the site's address to try everything with two made-up troops
-(1111 and 2222) that share booths, and a few made-up families. It runs the same
-rules as the real sign-up, inside the browser: nothing goes to Google, no email
-is sent, and changes stay on that device until "Start the demo over".
-It is the easiest thing to send a leader who is curious.
+Add `#demo` to the site's address to try it with two made-up troops and a few
+made-up families. It runs in the browser and sends nothing. Send it to any
+leader who wants a look.
 
 ## Privacy
 
 * Scouts: first name, last initial and grade level only. Never a last name,
   age or school.
-* Everything is behind private links. Nothing is on a public page, there are
-  no ads, no analytics, and the page loads nothing from other sites. The one
-  page anyone can open is the demo, and everything in it is made up.
+* Everything is behind private links. No ads, no analytics, and nothing loads
+  from other sites. The only page anyone can open is the demo, and it's all
+  made up.
 * Families never see another family's email or phone. Leaders see adult phone
-  numbers on rosters for their booths.
-* The data lives in one Google Sheet in the owner's Google account. Share the
-  Sheet with as few people as possible: leaders don't need it, they have the
-  leader pages.
-* After the season, clear the Families and Adults tabs (or delete the Sheet).
+  numbers on the rosters for their booths.
+* The data lives in one Google Sheet in the owner's account. Share it with as
+  few people as possible; leaders use the leader pages instead.
+* After the season, clear the Families and Adults tabs, or delete the Sheet.
 
 ## Settings
 
-On the Settings tab of the Sheet. The ones to check first:
+These are on the Settings tab of the Sheet. Check these first:
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `site_url` | (blank) | The page's address, ending in a slash. Used in links and emails. |
 | `default_scouts_max` | 3 | Scout spots per troop per shift, for new booths. |
 | `default_adults_min` | 2 | Adults each troop needs on a shift. Parents and guardians count. |
-| `drop_cutoff_hours` | 24 | Families drop online until this many hours before. |
-| `fair_share_until` | (blank) | Optional date. Before it, each scout gets at most `fair_share_weekend_max` weekend shifts (families only; leaders can still place anyone). |
-| `require_family_adult` | no | yes: a family signing up a scout must bring one of its own adults. |
-| `reminder_days_before` | 1 | Reminders go out this many days ahead. |
+| `drop_cutoff_hours` | 24 | Families can drop online until this many hours before. |
+| `fair_share_until` | (blank) | Optional date. Until then, each scout gets at most `fair_share_weekend_max` weekend shifts. Leaders can still place anyone. |
+| `require_family_adult` | no | yes: a scout's own family must send one of the adults. |
+| `reminder_days_before` | 1 | How many days ahead the reminder goes out. |
 
 **The ratio numbers are placeholders.** Set them from the council's Booth
 Reference Guide before families sign up.
