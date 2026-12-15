@@ -60,6 +60,14 @@
   const telLink = (phone) => `<a href="tel:${esc(String(phone).replace(/[^\d+]/g, ''))}">${esc(phone)}</a>`;
   const familiesText = (n) => n + (n === 1 ? ' family' : ' families');
   const numField = (name, label, v) => `<label class="field">${label}<input type="number" name="${name}" min="0" max="30" inputmode="numeric" value="${esc(v)}"></label>`;
+  // Spots left on a shift: a number, or null when the troop set no limit.
+  const room = (n) => n === null || n > 0;
+  function spotsLine(t) {
+    if (t.scout_spots === null && t.adult_spots === null) return 'No limit on scouts or adults.';
+    const part = (n, w) => n === null ? `no limit on ${w}s` : `${plural(n, w + ' spot')} open`;
+    const s = part(t.scout_spots, 'scout') + ', ' + part(t.adult_spots, 'adult') + '.';
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
 
   let toastTimer;
   function toast(msg, bad) {
@@ -383,7 +391,7 @@
     return out;
   }
   const otherTroops = (b, booth) => booth.troops.filter((t) => t.troop_id !== b.troop.troop_id).map((t) => t.label);
-  const canJoin = (shift) => { const t = shift.troops.find((x) => x.mine); return !!t && !shift.started && (t.scout_spots > 0 || t.adult_spots > 0); };
+  const canJoin = (shift) => { const t = shift.troops.find((x) => x.mine); return !!t && !shift.started && (room(t.scout_spots) || room(t.adult_spots)); };
 
   function renderFamily(b) {
     S.board = b;
@@ -461,9 +469,9 @@
     const scouts = t.scouts.map((p) => esc(p.name)).join(', ');
     const adults = t.adults.map((p) => esc(p.name)).join(', ');
     const short = Math.max(0, t.adults_min - t.adults.length);
-    const adultNote = short ? short + ' more needed' : t.adult_spots ? 'room for ' + t.adult_spots + ' more' : 'full';
+    const adultNote = short ? short + ' more needed' : t.adult_spots === null ? 'no limit' : t.adult_spots ? 'room for ' + t.adult_spots + ' more' : 'full';
     return `<div class="troop-line">${joint ? `<div><span class="troop-name">${esc(t.label)}</span>${pill(t.status)}</div>` : ''}
-      <div class="who">Scouts: ${scouts || '<span class="muted">none yet</span>'} <span class="muted small">(${t.scout_spots} of ${t.scouts_max} open)</span></div>
+      <div class="who">Scouts: ${scouts || '<span class="muted">none yet</span>'} <span class="muted small">(${t.scouts_max === null ? 'no limit' : t.scout_spots + ' of ' + t.scouts_max + ' open'})</span></div>
       <div class="who">Adults: ${adults || '<span class="muted">none yet</span>'} <span class="muted small">(${adultNote})</span></div></div>`;
   }
 
@@ -474,7 +482,7 @@
       return `<label class="check${off ? ' disabled' : ''}"><input type="checkbox" name="${kind}" value="${esc(p.id)}"${off ? ' disabled' : ''}${on ? ' checked' : ''}> ${esc(p.name)}${on ? ' (already on this shift)' : ''}</label>`;
     };
     return `<form class="inline" data-form="signup" data-key="su:${esc(s.shift_id)}" data-shift="${esc(s.shift_id)}">
-      <p class="small muted">Who’s coming? ${plural(t.scout_spots, 'scout spot')} and ${plural(t.adult_spots, 'adult spot')} open.</p>
+      <p class="small muted">Who’s coming? ${spotsLine(t)}</p>
       ${b.me.scouts.map((p) => box('scout', p, t.scout_spots)).join('')}
       ${b.me.adults.map((p) => box('adult', p, t.adult_spots)).join('')}
       ${b.settings.families_edit_adults !== false ? '<p class="small muted">Someone else coming? Add them under Your family, below.</p>' : ''}
@@ -673,7 +681,10 @@
 
   // ---------- leaders: coverage and booths ----------
 
-  function shiftCounts(t) { return `${t.scouts.length} of ${t.scouts_max} scouts, ${t.adults.length} of ${t.adults_max} adults`; }
+  function shiftCounts(t) {
+    const of = (n, max, w) => max === null ? plural(n, w) : `${n} of ${max} ${w}s`;
+    return of(t.scouts.length, t.scouts_max, 'scout') + ', ' + of(t.adults.length, t.adults_max, 'adult');
+  }
 
   function boothCard(b, bo, withShifts) {
     const others = otherTroops(b, bo);
@@ -774,9 +785,10 @@
 
   function rosterTroop(b, bo, s, t) {
     const own = t.mine, key = s.shift_id, label = scoutLabeler(b);
-    const adultSpots = t.adults_min === t.adults_max ? String(t.adults_max) : t.adults_min + ' to ' + t.adults_max;
+    const adultSpots = t.adults_max === null ? t.adults_min + ' or more' : t.adults_min === t.adults_max ? String(t.adults_max) : t.adults_min + ' to ' + t.adults_max;
+    const scoutSpots = t.scouts_max === null ? 'any number of scouts' : plural(t.scouts_max, 'scout');
     let h = `<div class="troop-block"><div class="row"><h3>${esc(t.label)}</h3>${pill(t.status)}
-      <span class="small muted">Spots: ${plural(t.scouts_max, 'scout')}, ${adultSpots} adults</span>
+      <span class="small muted">Spots: ${scoutSpots}, ${adultSpots} adults</span>
       ${own ? `<button type="button" class="small no-print" data-act="open" data-key="needs:${esc(key)}">Change spots</button>` : ''}</div>`;
     if (own && S.open['needs:' + key]) h += needsForm(s, t);
     if (t.scouts.length || t.adults.length) {
@@ -786,7 +798,7 @@
     }
     if (own && bo.status !== 'cancelled') {
       if (S.open['add:' + key]) h += addPeopleForm(s, t);
-      else if (t.scout_spots || t.adult_spots) h += `<button type="button" class="small no-print" data-act="open" data-key="add:${esc(key)}">Add people</button>`;
+      else if (room(t.scout_spots) || room(t.adult_spots)) h += `<button type="button" class="small no-print" data-act="open" data-key="add:${esc(key)}">Add people</button>`;
     }
     return h + '</div>';
   }
@@ -809,8 +821,8 @@
 
   function needsForm(s, t) {
     return `<form class="inline" data-form="needs" data-key="needs:${esc(s.shift_id)}" data-shift="${esc(s.shift_id)}">
-      <div class="grid">${numField('scouts_max', 'Scout spots', t.scouts_max)}${numField('adults_min', 'Adults needed', t.adults_min)}${numField('adults_max', 'Adult spots', t.adults_max)}</div>
-      <p class="small muted">Set all three to 0 if ${esc(t.label)} isn’t working this shift, for example when troops split a joint booth by time.</p>
+      <div class="grid">${numField('scouts_max', 'Most scouts', t.scouts_max)}${numField('adults_min', 'Adults needed', t.adults_min)}${numField('adults_max', 'Most adults', t.adults_max)}</div>
+      <p class="small muted">Leave Most scouts or Most adults blank for no limit. Adults needed is how many it takes to count as covered. Set all three to 0 if ${esc(t.label)} isn’t working this shift, for example when troops split a joint booth by time.</p>
       <div class="form-error" hidden></div>
       <div class="row"><button type="submit" class="primary">Save spots</button><button type="button" data-act="close" data-key="needs:${esc(s.shift_id)}">Cancel</button></div>
     </form>`;
@@ -821,7 +833,7 @@
     const people = S.meta.people, label = scoutLabeler({});
     const box = (kind, p) => on.has(p.id) ? '' : `<label class="check"><input type="checkbox" name="${kind}" value="${esc(p.id)}"> ${esc(kind === 'scout' ? label(p.id, p.name) : p.name)}</label>`;
     return `<form class="inline" data-form="add-people" data-key="add:${esc(s.shift_id)}" data-shift="${esc(s.shift_id)}">
-      <p class="small muted">${plural(t.scout_spots, 'scout spot')} and ${plural(t.adult_spots, 'adult spot')} open.</p>
+      <p class="small muted">${spotsLine(t)}</p>
       <fieldset><legend>Scouts</legend>${people.scouts.map((p) => box('scout', p)).join('') || '<p class="small muted">No scouts listed yet.</p>'}</fieldset>
       <fieldset><legend>Adults</legend>${people.adults.map((p) => box('adult', p)).join('') || '<p class="small muted">No adults listed yet.</p>'}</fieldset>
       <div class="form-error" hidden></div>
@@ -919,8 +931,8 @@
           <p class="small muted">Share this booth with another troop. Each troop gets its own spots on every shift and signs up its own families.</p>
           ${others.map((t) => `<label class="check"><input type="checkbox" name="partner" value="${esc(t.troop_id)}"${partners.has(t.troop_id) ? ' checked' : ''}> ${esc(t.label)}</label>`).join('')}</fieldset>` : ''}
         ${isNew ? `<fieldset><legend>Spots on each shift, for each troop</legend>
-          <div class="grid">${numField('scouts_max', 'Scout spots', s.default_scouts_max)}${numField('adults_min', 'Adults needed', s.default_adults_min)}${numField('adults_max', 'Adult spots', s.default_adults_max)}</div>
-          <p class="small muted">Check the girl to adult ratio in your council’s Booth Reference Guide. Each troop can change its own spots on the booth page later.</p></fieldset>` : ''}
+          <div class="grid">${numField('scouts_max', 'Most scouts', s.default_scouts_max)}${numField('adults_min', 'Adults needed', s.default_adults_min)}${numField('adults_max', 'Most adults', s.default_adults_max)}</div>
+          <p class="small muted">Leave Most scouts or Most adults blank for no limit. Adults needed is how many it takes to count as covered. Check the girl to adult ratio in your council’s Booth Reference Guide. Each troop can change its own spots on the booth page later.</p></fieldset>` : ''}
         <label class="field">Notes for families<span class="hint">Parking, where to set up, anything to bring.</span>
           <textarea name="notes" maxlength="500">${esc(v.notes)}</textarea></label>
         <div class="form-error" hidden></div>
