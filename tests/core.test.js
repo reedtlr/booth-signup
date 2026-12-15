@@ -464,6 +464,48 @@ test('the Families page lists families by last name, inactive ones last', () => 
   assert.deepEqual(names, ['Dana Adams Jr.', 'The Baker family', 'Pat Kowalski', 'Sam Rivera', 'Kim Tran', 'Ann Aaron']);
 });
 
+test('a blank most scouts or most adults means no limit; adults needed still decides coverage', () => {
+  const t = fresh();
+  const grocery = findBooth(t.ok(t.ids.A, 'board'), 'Sample Grocery');
+  const s1 = troopOn(grocery.shifts[1], t.ids.A_ID);
+  assert.deepEqual([s1.scouts_max, s1.adults_min, s1.adults_max, s1.adult_spots], [6, 2, null, null], 'the new defaults: 6 scouts, any number of adults');
+  const need = t.db.needs.find((n) => n.shift_id === grocery.shifts[1].shift_id && n.troop_id === t.ids.A_ID);
+  assert.equal(need.adults_max, '', 'stored blank in the Sheet');
+
+  const allAdults = t.db.adults.filter((a) => a.troop_id === t.ids.A_ID).map((a) => a.adult_id);
+  assert.ok(allAdults.length >= 4);
+  t.ok(t.ids.A, 'signup', { shift_id: grocery.shifts[1].shift_id, adult_ids: allAdults });
+  let line = troopOn(findBooth(t.ok(t.ids.A, 'board'), 'Sample Grocery').shifts[1], t.ids.A_ID);
+  assert.equal(line.adults.length, allAdults.length);
+  assert.equal(line.status.text, 'Needs scouts', 'enough adults; still needs a scout');
+
+  const scouts = t.db.scouts.filter((x) => x.troop_id === t.ids.A_ID).map((x) => x.scout_id);
+  t.ok(t.ids.A, 'admin.needs.save', { shift_id: grocery.shifts[1].shift_id, scouts_max: '2', adults_min: '2', adults_max: '' });
+  assert.match(t.call(t.ids.A, 'signup', { shift_id: grocery.shifts[1].shift_id, scout_ids: scouts.slice(0, 3) }).error, /Only 2 scout spots left/);
+  assert.match(t.call(t.ids.A, 'admin.needs.save', { shift_id: grocery.shifts[1].shift_id, scouts_max: '2', adults_min: '2', adults_max: '3' }).error, /already signed up/);
+  t.ok(t.ids.A, 'admin.needs.save', { shift_id: grocery.shifts[1].shift_id, scouts_max: '', adults_min: '2', adults_max: '' });
+  assert.equal(need.scouts_max, '');
+  t.ok(t.ids.A, 'signup', { shift_id: grocery.shifts[1].shift_id, scout_ids: scouts.slice(0, 3) });
+  line = troopOn(findBooth(t.ok(t.ids.A, 'board'), 'Sample Grocery').shifts[1], t.ids.A_ID);
+  assert.deepEqual([line.scout_spots, line.adult_spots, line.status.text], [null, null, 'Covered'], 'never Full with no limit');
+
+  assert.match(t.call(t.ids.A, 'admin.needs.save', { shift_id: grocery.shifts[1].shift_id, scouts_max: 'lots', adults_min: '2', adults_max: '' }).error, /0 to 30, or blank for no limit/);
+  assert.equal(t.call(t.ids.A, 'admin.needs.save', { shift_id: grocery.shifts[1].shift_id, scouts_max: '31', adults_min: '2', adults_max: '' }).ok, false);
+
+  // Off still means off: all three 0, or no Needs row at all.
+  t.ok(t.ids.A, 'admin.needs.save', { shift_id: grocery.shifts[0].shift_id, scouts_max: '9', adults_min: '0', adults_max: '9' });
+  const hw = findBooth(t.ok(t.ids.A, 'board'), 'Sample Hardware');
+  t.db.needs = t.db.needs.filter((n) => !(n.shift_id === hw.shifts[1].shift_id && n.troop_id === t.ids.B_ID));
+  assert.equal(troopOn(findBooth(t.ok(t.ids.A, 'board'), 'Sample Hardware').shifts[1], t.ids.B_ID).status.code, 'off');
+
+  // A Sheet whose setting is blank gives new booths no scout limit.
+  setSetting(t, 'default_scouts_max', '');
+  assert.equal(t.ok(t.ids.A, 'board').settings.default_scouts_max, null);
+  const nb = t.ok(t.ids.A, 'admin.booth.save', { place_name: 'Sample Bakery', address: '9 Bay St, Sampletown, NC', date: grocery.date, start: '15:00', end: '17:00', status: 'confirmed' });
+  const nbNeed = t.db.needs.find((n) => t.db.shifts.some((s) => s.shift_id === n.shift_id && s.booth_id === nb.booth_id));
+  assert.deepEqual([nbNeed.scouts_max, nbNeed.adults_min, nbNeed.adults_max], ['', '2', '']);
+});
+
 test('the leader Coverage page looks four weeks ahead by default', () => {
   const t = fresh();
   t.db.settings = t.db.settings.filter((r) => r.key !== 'days_ahead_admin');

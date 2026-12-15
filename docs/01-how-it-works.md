@@ -53,7 +53,9 @@ The leader pages:
   Requested, then the list. Add a booth in about a minute (place, address, date, hours, shift
   length, where it came from, Requested or Confirmed). It splits itself into
   shifts of 1 to 8 hours, or stays one shift for the whole booth. Families only
-  see Confirmed booths.
+  see Confirmed booths. Each shift has three numbers per troop: most scouts,
+  adults needed, and most adults. Leave a most blank for no limit. Adults
+  needed only decides whether the shift counts as covered.
 * **Booth roster:** who's coming, adult phone numbers, Came and No show, Add
   people, Change spots, the Smart Booth Divider list and the Golden Ticket
   checklist. It prints. If two scouts share a first name and last initial, the
@@ -146,8 +148,9 @@ These are on the Settings tab of the Sheet. Check these first:
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `site_url` | (blank) | The page's address, ending in a slash. Used in links and emails. |
-| `default_scouts_max` | 3 | Scout spots per troop per shift, for new booths. |
-| `default_adults_min` | 2 | Adults each troop needs on a shift. Parents and guardians count. |
+| `default_scouts_max` | 6 | Most scouts per troop per shift, for new booths. Blank means no limit. |
+| `default_adults_min` | 2 | Adults each troop needs for a shift to count as covered. Parents and guardians count. |
+| `default_adults_max` | (blank) | Most adults per troop per shift. Blank means no limit. |
 | `drop_cutoff_hours` | 24 | Families can drop online until this many hours before. |
 | `fair_share_until` | (blank) | Optional date. Until then, each scout gets at most `fair_share_weekend_max` weekend shifts. Leaders can still place anyone. |
 | `require_family_adult` | no | yes: a scout's own family must send one of the adults. |

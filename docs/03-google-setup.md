@@ -50,7 +50,7 @@ On the **Settings** tab, fill in:
   `https://YOUR-GITHUB-NAME.github.io/booth-signup/`.
 * The ratio numbers (`default_scouts_max`, `default_adults_min`,
   `default_adults_max`) from the council's Booth
-  Reference Guide.
+  Reference Guide. Leave a maximum blank for no limit.
 
 Everything else has a sensible default. Each setting has a note beside it.
 

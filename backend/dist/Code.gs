@@ -41,9 +41,9 @@ var Core = (function () {
     ['api_id', '', 'Only when this copy uses a website it does not own: this copy\'s Apps Script deployment ID. It goes into every link so the website knows which Sheet to talk to.'],
     ['timezone', 'America/New_York', 'All booth dates and times are in this time zone.'],
     ['shift_minutes', '120', 'Default shift length when a booth is added.'],
-    ['default_scouts_max', '3', 'Default scout spots per troop on each shift. Check the Booth Reference Guide.'],
-    ['default_adults_min', '2', 'Default adults each troop needs on a shift. Check the Booth Reference Guide.'],
-    ['default_adults_max', '2', 'Default adult spots per troop on each shift.'],
+    ['default_scouts_max', '6', 'Default most scouts per troop on each shift. Leave blank for no limit. Check the Booth Reference Guide.'],
+    ['default_adults_min', '2', 'Default adults each troop needs on a shift for it to count as covered. Check the Booth Reference Guide.'],
+    ['default_adults_max', '', 'Default most adults per troop on each shift. Leave blank for no limit.'],
     ['drop_cutoff_hours', '24', 'Families can drop a shift online until this many hours before it starts.'],
     ['fair_share_until', '', 'Optional date (YYYY-MM-DD). Before it, families can hold only fair_share_weekend_max weekend shifts per scout.'],
     ['fair_share_weekend_max', '2', 'Weekend shifts per scout allowed before fair_share_until.'],
@@ -311,12 +311,17 @@ var Core = (function () {
   function person(ctx, type, id) { return byId(ctx, type === 'scout' ? 'scouts' : 'adults', id); }
   function personLabel(ctx, type, id) { var p = person(ctx, type, id); return type === 'scout' ? scoutName(p) : adultShort(p); }
 
+  // A blank maximum on the Needs tab means no limit (null here). A troop with
+  // no Needs row for a shift isn't on it.
+  function maxOf(v) { var t = str(v); return t === '' ? null : Math.max(0, int(t, 0)); }
   function capsOf(need) {
-    var scoutsMax = Math.max(0, int(need && need.scouts_max, 0));
-    var adultsMin = Math.max(0, int(need && need.adults_min, 0));
-    var adultsMax = Math.max(adultsMin, int(need && need.adults_max, 0));
+    if (!need) return { scoutsMax: 0, adultsMin: 0, adultsMax: 0 };
+    var scoutsMax = maxOf(need.scouts_max), adultsMin = Math.max(0, int(need.adults_min, 0)), adultsMax = maxOf(need.adults_max);
+    if (adultsMax !== null) adultsMax = Math.max(adultsMin, adultsMax);
     return { scoutsMax: scoutsMax, adultsMin: adultsMin, adultsMax: adultsMax };
   }
+  // Spots left, or null when there's no limit.
+  function spotsLeft(max, taken) { return max === null ? null : Math.max(0, max - taken); }
 
   // What one troop has, and still needs, on one shift.
   function troopCoverage(ctx, shift, troopId, need) {
@@ -329,11 +334,11 @@ var Core = (function () {
     else if (!scouts.length && !adults.length) status = { code: 'open', text: 'Open' };
     else if (adults.length < caps.adultsMin) status = { code: 'need', text: 'Needs ' + plural(caps.adultsMin - adults.length, 'more adult') };
     else if (!scouts.length) status = { code: 'need', text: 'Needs scouts' };
-    else status = { code: 'ok', text: scouts.length >= caps.scoutsMax ? 'Full' : 'Covered' };
+    else status = { code: 'ok', text: caps.scoutsMax !== null && scouts.length >= caps.scoutsMax ? 'Full' : 'Covered' };
     return {
       scouts: scouts, adults: adults, caps: caps, status: status,
-      scoutSpots: Math.max(0, caps.scoutsMax - scouts.length),
-      adultSpots: Math.max(0, caps.adultsMax - adults.length)
+      scoutSpots: spotsLeft(caps.scoutsMax, scouts.length),
+      adultSpots: spotsLeft(caps.adultsMax, adults.length)
     };
   }
 
@@ -474,8 +479,8 @@ var Core = (function () {
       troop: troopPublic(viewer.troop),
       admin: { name: str(viewer.admin.name) },
       settings: {
-        shift_minutes: int(s.shift_minutes, 120), default_scouts_max: int(s.default_scouts_max, 3),
-        default_adults_min: int(s.default_adults_min, 2), default_adults_max: int(s.default_adults_max, 2),
+        shift_minutes: int(s.shift_minutes, 120), default_scouts_max: maxOf(s.default_scouts_max),
+        default_adults_min: int(s.default_adults_min, 2), default_adults_max: maxOf(s.default_adults_max),
         days_ahead_admin: int(s.days_ahead_admin, 28), drop_cutoff_hours: int(s.drop_cutoff_hours, 24),
         site_url: str(s.site_url), api_id: str(s.api_id),
         timezone: str(s.timezone), families_edit_adults: yes(s.families_edit_adults)
@@ -551,8 +556,8 @@ var Core = (function () {
 
     var addScouts = people.filter(function (p) { return p.type === 'scout'; });
     var addAdults = people.filter(function (p) { return p.type === 'adult'; });
-    if (addScouts.length > cov.scoutSpots) fail(cov.scoutSpots === 0 ? 'The scout spots on this shift are full.' : 'Only ' + plural(cov.scoutSpots, 'scout spot') + ' left on this shift.');
-    if (addAdults.length > cov.adultSpots) fail(cov.adultSpots === 0 ? 'The adult spots on this shift are full.' : 'Only ' + plural(cov.adultSpots, 'adult spot') + ' left on this shift.');
+    if (cov.scoutSpots !== null && addScouts.length > cov.scoutSpots) fail(cov.scoutSpots === 0 ? 'The scout spots on this shift are full.' : 'Only ' + plural(cov.scoutSpots, 'scout spot') + ' left on this shift.');
+    if (cov.adultSpots !== null && addAdults.length > cov.adultSpots) fail(cov.adultSpots === 0 ? 'The adult spots on this shift are full.' : 'Only ' + plural(cov.adultSpots, 'adult spot') + ' left on this shift.');
 
     people.forEach(function (p) {
       var clash = findClash(ctx, p, str(booth.date), str(shift.start), str(shift.end), shift.shift_id);
@@ -613,15 +618,23 @@ var Core = (function () {
 
   // ---------- booths (leaders) ----------
 
+  // Spots from a form. A blank maximum means no limit (stored blank); one the
+  // form didn't send at all takes the setting.
   function readCaps(ctx, d) {
     var s = ctx.settings;
+    function count(v, fallback, blankOk) {
+      var t = v === undefined || v === null ? str(fallback) : str(v);
+      if (t === '' && blankOk) return '';
+      var n = t === '' ? 0 : parseInt(t, 10);
+      if (isNaN(n) || n < 0 || n > 30) fail('Spots must be a number from 0 to 30' + (blankOk ? ', or blank for no limit.' : '.'));
+      return n;
+    }
     var caps = {
-      scouts_max: int(d.scouts_max, int(s.default_scouts_max, 3)),
-      adults_min: int(d.adults_min, int(s.default_adults_min, 2)),
-      adults_max: int(d.adults_max, int(s.default_adults_max, 2))
+      scouts_max: count(d.scouts_max, s.default_scouts_max, true),
+      adults_min: count(d.adults_min, str(s.default_adults_min) || '2', false),
+      adults_max: count(d.adults_max, s.default_adults_max, true)
     };
-    ['scouts_max', 'adults_min', 'adults_max'].forEach(function (k) { if (caps[k] < 0 || caps[k] > 30) fail('Spots per shift must be between 0 and 30.'); });
-    if (caps.adults_max < caps.adults_min) caps.adults_max = caps.adults_min;
+    if (caps.adults_max !== '' && caps.adults_max < caps.adults_min) caps.adults_max = caps.adults_min;
     return caps;
   }
 
@@ -781,8 +794,8 @@ var Core = (function () {
     if (!booth || boothTroops(booth).indexOf(viewer.troop_id) < 0) fail('Your troop isn’t on this booth.');
     var caps = readCaps(ctx, d);
     var cov = troopCoverage(ctx, shift, viewer.troop_id, needOf(ctx, shift.shift_id, viewer.troop_id));
-    if (caps.scouts_max < cov.scouts.length) fail(plural(cov.scouts.length, 'scout') + ' already signed up. Drop some before lowering the scout spots.');
-    if (caps.adults_max < cov.adults.length) fail(plural(cov.adults.length, 'adult') + ' already signed up. Drop some before lowering the adult spots.');
+    if (caps.scouts_max !== '' && caps.scouts_max < cov.scouts.length) fail(plural(cov.scouts.length, 'scout') + ' already signed up. Drop some before lowering the scout spots.');
+    if (caps.adults_max !== '' && caps.adults_max < cov.adults.length) fail(plural(cov.adults.length, 'adult') + ' already signed up. Drop some before lowering the adult spots.');
     var need = needOf(ctx, shift.shift_id, viewer.troop_id);
     if (need) update(ctx, 'needs', need, caps);
     else ensureNeed(ctx, str(shift.shift_id), viewer.troop_id, caps);
